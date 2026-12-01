@@ -186,3 +186,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+# reimportación: 2026-12-01
