@@ -63,6 +63,13 @@ def similar(a, b):
 
 
 def search_music(ydl, title, artist):
+    t0 = time.time()
+    r = _search_music(ydl, title, artist)
+    print(f"::notice::YT Music {title}: {r[0]} dur {r[1]} en {time.time()-t0:.1f}s")
+    return r
+
+
+def _search_music(ydl, title, artist):
     """YouTube Music, sección Canciones: trae el audio oficial (no videoclips ni subidas de fans)."""
     q = urllib.parse.quote(f"{title} {artist}")
     try:
@@ -145,7 +152,9 @@ def main():
     print(f"Lista '{name}': {len(items)} temas sin repetir")
 
     songs, missing = [], []
-    with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": True, "skip_download": True, "noplaylist": True}) as ydl:
+    # playlistend: solo los primeros 5 resultados de cada búsqueda (si no, recorre muchas páginas y es lento).
+    with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": True, "skip_download": True, "noplaylist": True,
+                           "playlistend": 5}) as ydl:
         for i, (title, artists, first) in enumerate(items, 1):
             vid, dur = search(ydl, title, first)
             if not vid:
@@ -184,4 +193,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-# prueba 2026-12-01T02:29:04
