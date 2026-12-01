@@ -145,7 +145,9 @@ def main():
     print(f"Lista '{name}': {len(items)} temas sin repetir")
 
     songs, missing = [], []
-    with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": True, "skip_download": True, "noplaylist": True}) as ydl:
+    # playlistend: solo los primeros 5 resultados de cada búsqueda (si no, recorre muchas páginas y es lento).
+    with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": True, "skip_download": True, "noplaylist": True,
+                           "playlistend": 5}) as ydl:
         for i, (title, artists, first) in enumerate(items, 1):
             vid, dur = search(ydl, title, first)
             if not vid:
