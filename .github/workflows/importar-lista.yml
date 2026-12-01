@@ -2,7 +2,7 @@ name: Importar lista a playlists
 
 on:
   push:
-    branches: [main, sincronizar-listas]
+    branches: [main, sincronizar-listas, reimportar-listas, probar-listas]
     paths: ["listas/**", "tools/importar_lista.py", ".github/workflows/importar-lista.yml"]
   schedule:
     - cron: "40 9 * * *"   # todos los días: agrega las listas en los grupos nuevos que no las tengan
@@ -46,6 +46,12 @@ jobs:
             # Revisión diaria: cada lista se agrega solo en los grupos que no la tienen.
             for F in listas/*.txt; do echo "== $F"; python tools/importar_lista.py "$F" --solo-faltantes; done
             exit 0
+          elif [ "${{ github.ref_name }}" = "probar-listas" ]; then
+            for F in listas/*.txt; do echo "== $F"; python tools/importar_lista.py "$F" --prueba; done
+            exit 0
+          elif [ "${{ github.ref_name }}" = "reimportar-listas" ]; then
+            # Rearma todas las listas de cero en todos los grupos.
+            FILES=$(ls listas/*.txt)
           else
             FILES=$(git diff --name-only HEAD~1 HEAD -- listas/ | grep '\.txt$' || true)
           fi

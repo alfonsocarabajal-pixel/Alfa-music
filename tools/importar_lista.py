@@ -5,7 +5,7 @@ Busca cada tema en YouTube con yt-dlp (solo búsqueda, sin descargar nada).
 Uso (en GitHub Actions): python tools/importar_lista.py listas/bajada.txt
 Variables de entorno: FS_PROJECT, FS_GROUP, FS_ADMIN.
 """
-import json, os, re, sys, time, unicodedata, urllib.request, urllib.error
+import json, os, re, sys, time, unicodedata, urllib.parse, urllib.request, urllib.error
 import yt_dlp
 
 API = "https://firestore.googleapis.com/v1/"
@@ -56,7 +56,37 @@ def read_list(path):
     return name, items
 
 
+def similar(a, b):
+    """¿El título encontrado se parece al buscado? (comparte la mayoría de las palabras)."""
+    wa, wb = set(norm(a).split()), set(norm(b).split())
+    return bool(wa) and len(wa & wb) >= max(1, (len(wa) + 1) // 2)
+
+
+def search_music(ydl, title, artist):
+    """YouTube Music, sección Canciones: trae el audio oficial (no videoclips ni subidas de fans)."""
+    q = urllib.parse.quote(f"{title} {artist}")
+    try:
+        res = ydl.extract_info(f"https://music.youtube.com/search?q={q}#songs", download=False)
+    except Exception as e:  # noqa
+        print(f"  error buscando en YouTube Music '{title}': {e}")
+        time.sleep(2)
+        return None, 0
+    for e in (res.get("entries") or [])[:5]:
+        vid = e.get("id") or ""
+        if len(vid) != 11 or not similar(title, e.get("title") or ""):
+            continue
+        d = int(e.get("duration") or 0)
+        if d and not 60 <= d <= 900:
+            continue
+        return vid, d
+    return None, 0
+
+
 def search(ydl, title, artist):
+    vid, d = search_music(ydl, title, artist)
+    if vid:
+        STATS["music"] += 1
+        return vid, d
     for q in (f"{artist} - {title}", f"{title} {artist}"):
         try:
             res = ydl.extract_info(f"ytsearch5:{q}", download=False)
@@ -67,8 +97,12 @@ def search(ydl, title, artist):
         for e in res.get("entries") or []:
             d = e.get("duration") or 0
             if e.get("id") and len(e["id"]) == 11 and 60 <= d <= 900:
+                STATS["youtube"] += 1
                 return e["id"], int(d)
     return None, 0
+
+
+STATS = {"music": 0, "youtube": 0}
 
 
 def all_groups():
@@ -134,12 +168,15 @@ def main():
         "actualizada": {"integerValue": str(int(time.time() * 1000))},
         "canciones": {"arrayValue": {"values": songs}},
     }
+    if "--prueba" in sys.argv:
+        groups = set()  # prueba: busca pero no guarda nada
     for g in sorted(groups):
         coll = collection(g)
         http("POST", f"{API}{ROOT}:commit", {"writes": [{"update": {"name": f"{coll}/{doc_id}", "fields": fields}}]})
         print(f"Playlist '{name}' guardada en el grupo {g}")
 
-    summary = f"'{name}': {len(songs)} de {len(items)} temas encontrados, en {len(groups)} grupos."
+    summary = (f"'{name}': {len(songs)} de {len(items)} temas encontrados "
+               f"({STATS['music']} de YouTube Music, {STATS['youtube']} de YouTube), en {len(groups)} grupos.")
     if missing:
         summary += " No encontrados: " + " | ".join(missing)
     print("::notice::" + summary)
