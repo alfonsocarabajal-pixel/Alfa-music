@@ -1,5 +1,9 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -250,6 +254,7 @@ private fun GroupChooser(
 private const val NEW_GROUP = "__nuevo__"
 
 /** Pestaña del administrador: crear, compartir, mover y revocar invitaciones. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun InvitesScreen(access: Access, notify: (String) -> Unit) {
     val context = LocalContext.current
@@ -264,6 +269,7 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
     var moving by remember { mutableStateOf<Invite?>(null) }
     var latest by remember { mutableStateOf<Int?>(null) }
     var showErrors by remember { mutableStateOf(false) }
+    var specialMenu by remember { mutableStateOf(false) }
     var errorCount by remember { mutableStateOf(0) }
 
 
@@ -302,10 +308,35 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = { showErrors = true }) {
+            // Tocar: errores. Mantener apretado: pruebas de la fecha especial (solo administrador).
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .combinedClickable(onClick = { showErrors = true }, onLongClick = { specialMenu = true })
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
                 Text(
                     if (errorCount > 0) "⚠️ $errorCount" else "Errores",
                     color = if (errorCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            if (specialMenu) {
+                val ctx = LocalContext.current
+                AlertDialog(
+                    onDismissRequest = { specialMenu = false },
+                    title = { Text("Fecha especial (${Especial.date.dayOfMonth}/${Especial.date.monthValue}/${Especial.date.year})") },
+                    text = { Text("Solo vos ves esto. El aviso de prueba llega en 1 a 2 minutos, aunque cierres la app.") },
+                    confirmButton = {
+                        TextButton(onClick = { specialMenu = false; Especial.showNow.value = true }) { Text("Ver cartel") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            specialMenu = false
+                            Especial.testNotification(ctx)
+                            notify("Aviso de prueba programado")
+                        }) { Text("Probar aviso") }
+                    },
                 )
             }
             IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, contentDescription = "Actualizar") }

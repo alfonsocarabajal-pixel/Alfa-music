@@ -2,12 +2,14 @@ package uy.eco.musica
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,12 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
 
+        // Fecha especial: deja programado el aviso y, si corresponde, muestra el cartel.
+        Especial.schedule(this)
+        if (intent?.getBooleanExtra(Especial.EXTRA_SHOW, false) == true || Especial.shouldShowOnOpen(this)) {
+            Especial.showNow.value = true
+        }
+
         setContent {
             EcoTheme {
                 var unlocked by remember { mutableStateOf(access.activated) }
@@ -54,13 +62,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (unlocked) EcoScreen(ui, access)
-                else ActivationScreen(access, notice) { notice = null; unlocked = true }
+                Box {
+                    if (unlocked) EcoScreen(ui, access)
+                    else ActivationScreen(access, notice) { notice = null; unlocked = true }
+
+                    if (unlocked && Especial.showNow.value) {
+                        // Pausa la música mientras se ve el cartel y la retoma al cerrarlo.
+                        val wasPlaying = remember { ui.isPlaying.also { if (it) ui.controller?.pause() } }
+                        EspecialOverlay(onClose = {
+                            Especial.showNow.value = false
+                            if (wasPlaying) ui.controller?.play()
+                        })
+                    }
+                }
             }
         }
     }
 
     private val access by lazy { Access(applicationContext) }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(Especial.EXTRA_SHOW, false)) Especial.showNow.value = true
+    }
 
     override fun onStart() {
         super.onStart()
