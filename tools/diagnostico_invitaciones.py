@@ -1,5 +1,5 @@
 """Diagnóstico: estado de las invitaciones cuyo nombre contiene el texto dado (sin mostrar códigos completos)."""
-import json, os, sys, urllib.request, urllib.error, datetime
+import hashlib, json, os, sys, urllib.request, urllib.error, datetime
 API = "https://firestore.googleapis.com/v1/"
 P, G, A = os.environ["FS_PROJECT"], os.environ["FS_GROUP"], os.environ["FS_ADMIN"]
 ROOT = f"projects/{P}/databases/(default)/documents/grupos/{G}"
@@ -33,7 +33,8 @@ for d in res.get("documents", []):
         continue
     st, inv = get(f"{ROOT}/invitaciones/{c}")
     fi = inv.get("fields", {})
-    linea = (f"{nombre} | código {c[:2]}…{len(c)} letras | creada {fecha(val(f,'creada'))} | "
+    huella = hashlib.sha256(("alfa:" + c).encode()).hexdigest()[:24]
+    linea = (f"{nombre} | huella {huella} | código {c[:2]}…{len(c)} letras | creada {fecha(val(f,'creada'))} | "
              f"revocada {fecha(val(f,'revocada'))} | grupo emitida {val(f,'grupo')} | invitación HTTP {st}")
     if st == 200:
         linea += (f" | teléfono {'SÍ' if val(fi,'dispositivo') else 'no'} | modelo {val(fi,'modelo') or '-'} | "
