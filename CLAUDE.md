@@ -13,5 +13,5 @@
 ## Cambios guardados sin publicar (salen con la próxima versión)
 El usuario pidió no generar versiones por cambios chicos: se suben a `main` con `[skip ci]` y se publican junto con el próximo cambio que sí genere versión.
 **Ojo:** la revisión diaria publica sola cuando sale un extractor nuevo, y esa versión incluye todo lo que esté en `main`. Avisarle al usuario qué cambios pendientes van a salir así.
-- (ninguno por ahora: lo pendiente salió en la v54 del 07/11, por extractor nuevo)
+- «Fechas especiales» (Especial.kt / EspecialUi.kt): sorpresa programada. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha. Los detalles los sabe el usuario.
 - Falta que el usuario pegue la regla de `errores` en Firebase: sin ella el registro de errores no guarda nada.
