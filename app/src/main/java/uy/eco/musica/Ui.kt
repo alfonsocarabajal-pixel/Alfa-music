@@ -65,8 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import android.widget.Toast
-import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -570,26 +568,6 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
                 if (onSave != null && ui.queue.isNotEmpty() && !ui.stationsMode) {
                     IconButton(onClick = onSave) {
                         Icon(Icons.Default.Save, contentDescription = "Guardar como playlist")
-                    }
-                }
-                if (VolumeLeveler.supported) {
-                    val context = LocalContext.current
-                    var level by remember { mutableStateOf(VolumeLeveler.isOn(context)) }
-                    IconButton(onClick = {
-                        level = !level
-                        VolumeLeveler.set(context, level)
-                        Toast.makeText(
-                            context,
-                            if (level) "Volumen parejo activado" else "Volumen parejo desactivado",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }) {
-                        Icon(
-                            Icons.Default.Equalizer,
-                            contentDescription = if (level) "Desactivar volumen parejo" else "Activar volumen parejo",
-                            tint = if (level) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 if (!ui.stationsMode) IconButton(onClick = { ui.toggleShuffle() }) {

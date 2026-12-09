@@ -44,10 +44,6 @@ class PlaybackService : MediaSessionService() {
     private var radioSeed: String? = null
     private var retriedId: String? = null
     private var lastCount = 0
-    private val leveler = VolumeLeveler()
-    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == VolumeLeveler.KEY) leveler.setEnabled(VolumeLeveler.isOn(this))
-    }
 
     override fun onCreate() {
         super.onCreate()
@@ -73,11 +69,6 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(listener)
-
-        // Volumen parejo entre canciones (se activa o desactiva desde la cola).
-        leveler.setEnabled(VolumeLeveler.isOn(this))
-        leveler.attach(player.audioSessionId)
-        getSharedPreferences("alfa", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefsListener)
 
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -182,10 +173,6 @@ class PlaybackService : MediaSessionService() {
             mediaItem?.let { played += it.mediaId }
             extendRadio()
             saveQueue()
-        }
-
-        override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            leveler.attach(audioSessionId)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -335,8 +322,6 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         saveQueue()
-        getSharedPreferences("alfa", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefsListener)
-        leveler.release()
         scope.cancel()
         session?.run {
             player.release()
