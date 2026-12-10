@@ -1,0 +1,4 @@
+# clave  página-oficial  [direcciones extra a probar]
+montecarlo https://www.radiomontecarlo.com.uy/ https://streamingcasazorrilla.innovanexo.com:8000/montecarlo930.mp3 https://streamingcasazorrilla.innovanexo.com:8000/montecarlo930 https://streamingcasazorrilla.innovanexo.com:8000/montecarlo https://streamingcasazorrilla.innovanexo.com:8000/montecarlo.aac https://streamingcasazorrilla.innovanexo.com:8000/radiomontecarlo.mp3 https://streamingcasazorrilla.innovanexo.com:8000/montecarlo930.aac https://streamingcasazorrilla.innovanexo.com:8000/radiocarve850.mp3
+montecarlo2 https://radiomontecarlo.com.uy/
+casazorrilla https://www.casazorrilla.com.uy/

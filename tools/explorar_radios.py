@@ -33,6 +33,7 @@ def one(s):
             "favicon": s.get("favicon"), "clicks": s.get("clickcount"), "votes": s.get("votes"),
             "lastcheckok": s.get("lastcheckok"), "probe": probe(u)}
 
+stations = [s for s in stations if "monte" in s["name"].lower() or "930" in s["name"]]
 with cf.ThreadPoolExecutor(24) as ex:
     out = list(ex.map(one, stations))
 
