@@ -1,0 +1,82 @@
+[
+ {
+  "name": "CX 20 Radio Monte Carlo",
+  "url": "https://streamingcasazorrilla.innovanexo.com:8000/montecarlo.mp3",
+  "codec": "MP3",
+  "bitrate": 128,
+  "tags": "aqui esta su disco,la super radio,music,news",
+  "state": "",
+  "homepage": "https://www.radiomontecarlo.com.uy/",
+  "favicon": "",
+  "clicks": 14,
+  "votes": 172,
+  "lastcheckok": 1,
+  "probe": {
+   "ok": true,
+   "status": 200,
+   "type": "audio/mpeg",
+   "bytes": 32768,
+   "final": "https://icecast24.innovanexo.com:9000/montecarlo.mp3"
+  }
+ },
+ {
+  "name": "Nostalgia Radio Montevideo",
+  "url": "https://stm6.xcast.com.br:9494/",
+  "codec": "MP3",
+  "bitrate": 128,
+  "tags": "south-america,uruguay,uy",
+  "state": "Uruguay",
+  "homepage": "",
+  "favicon": "https://ui-avatars.com/api/?name=Nostalgia+Radio+Montevideo&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+  "clicks": 3,
+  "votes": 1,
+  "lastcheckok": 1,
+  "probe": {
+   "ok": true,
+   "status": 200,
+   "type": "audio/mpeg",
+   "bytes": 32768,
+   "final": "https://stm6.xcast.com.br:9494/"
+  }
+ },
+ {
+  "name": "Radio Uno Montevideo",
+  "url": "https://radiounom-zikoxweb2.radioca.st/stream",
+  "codec": "MP3",
+  "bitrate": 128,
+  "tags": "south-america,uruguay,uy",
+  "state": "Uruguay",
+  "homepage": "",
+  "favicon": "https://ui-avatars.com/api/?name=Radio+Uno+Montevideo&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+  "clicks": 1,
+  "votes": 0,
+  "lastcheckok": 1,
+  "probe": {
+   "ok": true,
+   "status": 200,
+   "type": "audio/mpeg",
+   "bytes": 32768,
+   "final": "https://radiounom-zikoxweb2.radioca.st/stream"
+  }
+ },
+ {
+  "name": "Uni Radio 107.7 FM - Montevideo",
+  "url": "http://uniradio.edu.uy:8008/uniradio",
+  "codec": "MP3",
+  "bitrate": 128,
+  "tags": "radio universitaria,universitaria,university radio",
+  "state": "Montevideo",
+  "homepage": "https://www.uniradio.edu.uy/",
+  "favicon": "",
+  "clicks": 0,
+  "votes": 4,
+  "lastcheckok": 1,
+  "probe": {
+   "ok": true,
+   "status": 200,
+   "type": "audio/mpeg",
+   "bytes": 32768,
+   "final": "http://uniradio.edu.uy:8008/uniradio"
+  }
+ }
+]
