@@ -326,7 +326,7 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                 AlertDialog(
                     onDismissRequest = { specialMenu = false },
                     title = { Text("Fecha especial (${Especial.date.dayOfMonth}/${Especial.date.monthValue}/${Especial.date.year})") },
-                    text = { Text("Solo vos ves esto. El aviso de prueba llega en 1 a 2 minutos, aunque cierres la app.") },
+                    text = { Text("Solo vos ves esto. «Probar avisos» manda los 4 avisos, uno por minuto, aunque cierres la app. Si tocás uno, los siguientes no salen.") },
                     confirmButton = {
                         TextButton(onClick = { specialMenu = false; Especial.showNow.value = true }) { Text("Ver cartel") }
                     },
@@ -334,8 +334,8 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                         TextButton(onClick = {
                             specialMenu = false
                             Especial.testNotification(ctx)
-                            notify("Aviso de prueba programado")
-                        }) { Text("Probar aviso") }
+                            notify("Avisos de prueba programados: el primero en 1 minuto")
+                        }) { Text("Probar avisos") }
                     },
                 )
             }

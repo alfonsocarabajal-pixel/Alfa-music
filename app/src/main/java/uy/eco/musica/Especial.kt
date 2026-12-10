@@ -30,7 +30,13 @@ object Especial {
     /** Huellas de la invitación (sha256 de "alfa:" + código) y del nombre, para no guardar ninguno legible. */
     private val CODES = setOf("2e4c54fbd3b1bc5a9a6c53ef")
     private val NAMES = setOf("f7c6791671d50e7c1cda4334")
-    private val NOTIFY_AT: LocalTime = LocalTime.of(10, 0)
+    /** Los avisos del día: hora y texto (codificado). Si no tocó el anterior, sale el siguiente. */
+    private val STEPS = listOf(
+        LocalTime.of(10, 0) to "kfPo6A0lGgpJBl4SRVwWBa/LAA0IBgMMAERTXNC2x0wSDk6u1FMIAO6T",
+        LocalTime.of(12, 0) to "JykiJANDW11JN2Jx87MWIC+l4A==",
+        LocalTime.of(14, 0) to "NSlGJWQnMFM4NmgSZH1nNCk1QWwutvJJLmR3YnZ3",
+        LocalTime.of(15, 0) to "JykqKHdNMbDkIg17d2d3LUJITwNNARwKoIwSUVH1wA==",
+    )
 
     /** Pedido para mostrar el cartel ahora (al tocar la notificación, o la vista previa del administrador). */
     val showNow = mutableStateOf(false)
@@ -62,53 +68,80 @@ object Especial {
     /** ¿Hay que mostrar el cartel al abrir la app? */
     fun shouldShowOnOpen(context: Context): Boolean = isToday() && isTarget(context)
 
-    // ---- Aviso con la app cerrada ----
+    // ---- Avisos con la app cerrada ----
 
     private const val ACTION = "uy.eco.musica.AVISO"
     private const val CHANNEL = "avisos"
     private const val PREFS = "avisos"
 
-    /** Deja programado el aviso del día (se llama al abrir la app, al reiniciar el teléfono y al actualizar). */
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Se llama cuando se ve el cartel: los avisos que faltan ya no salen. */
+    fun markSeen(context: Context) {
+        prefs(context.applicationContext).edit().putLong("visto", System.currentTimeMillis()).apply()
+    }
+
+    private fun seenOnDate(ctx: Context): Boolean {
+        val seen = prefs(ctx).getLong("visto", 0)
+        if (seen == 0L) return false
+        return java.time.Instant.ofEpochMilli(seen).atZone(ZoneId.systemDefault()).toLocalDate() == date
+    }
+
+    /** Deja programados los avisos del día (al abrir la app, al reiniciar el teléfono y al actualizar). */
     fun schedule(context: Context) {
         val ctx = context.applicationContext
-        if (!isTarget(ctx)) return
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString("avisado", "") == date.toString()) return
+        if (!isTarget(ctx) || seenOnDate(ctx)) return
         val zone = ZoneId.systemDefault()
-        val at = date.atTime(NOTIFY_AT).atZone(zone).toInstant().toEpochMilli()
-        val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val now = System.currentTimeMillis()
-        if (now >= endOfDay) return
-        // Si el teléfono estuvo apagado a la hora del aviso, se avisa apenas se pueda ese mismo día.
-        val trigger = maxOf(at, now + 5_000)
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        runCatching {
-            // Ventana de 10 minutos: no necesita el permiso especial de alarmas exactas.
-            am.setWindow(AlarmManager.RTC_WAKEUP, trigger, 10 * 60_000L, alarmIntent(ctx))
+        val times = STEPS.map { date.atTime(it.first).atZone(zone).toInstant().toEpochMilli() }
+        if (now >= date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()) return
+        val sent = prefs(ctx).getInt("enviados", 0) // cuántos avisos ya salieron
+        times.forEachIndexed { i, at ->
+            if (i < sent) return@forEachIndexed
+            // Si el teléfono estuvo apagado a esa hora, sale solo el último que ya pasó, apenas se pueda.
+            val passed = at <= now
+            val nextAlsoPassed = i + 1 < times.size && times[i + 1] <= now
+            if (passed && nextAlsoPassed) return@forEachIndexed
+            val trigger = if (passed) now + 5_000 else at
+            runCatching {
+                // Ventana de 10 minutos: no necesita el permiso especial de alarmas exactas.
+                am.setWindow(AlarmManager.RTC_WAKEUP, trigger, 10 * 60_000L, alarmIntent(ctx, i, test = false))
+            }
         }
     }
 
-    /** Solo para el administrador: prueba el aviso en un minuto (sin importar la fecha ni el teléfono). */
+    /** Solo para el administrador: prueba los cuatro avisos, uno por minuto (tocá uno y los siguientes no salen). */
     fun testNotification(context: Context) {
         val ctx = context.applicationContext
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val pi = PendingIntent.getBroadcast(
-            ctx, 2, Intent(ctx, AvisoReceiver::class.java).setAction(ACTION).putExtra("prueba", true),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        runCatching { am.setWindow(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 60_000L, 60_000L, pi) }
+        prefs(ctx).edit().putLong("prueba_inicio", System.currentTimeMillis()).apply()
+        STEPS.indices.forEach { i ->
+            runCatching {
+                am.setWindow(
+                    AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + (i + 1) * 60_000L, 30_000L,
+                    alarmIntent(ctx, i, test = true),
+                )
+            }
+        }
     }
 
-    private fun alarmIntent(ctx: Context) = PendingIntent.getBroadcast(
-        ctx, 1, Intent(ctx, AvisoReceiver::class.java).setAction(ACTION),
+    private fun alarmIntent(ctx: Context, step: Int, test: Boolean) = PendingIntent.getBroadcast(
+        ctx, (if (test) 20 else 10) + step,
+        Intent(ctx, AvisoReceiver::class.java).setAction(ACTION).putExtra("paso", step).putExtra("prueba", test),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    internal fun notify(ctx: Context, test: Boolean) {
-        if (!test) {
-            if (!isToday() || !isTarget(ctx)) return
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("avisado", date.toString()).apply()
+    internal fun notify(ctx: Context, step: Int, test: Boolean) {
+        val p = prefs(ctx)
+        if (test) {
+            if (p.getLong("visto", 0) > p.getLong("prueba_inicio", 0)) return // ya lo tocó durante la prueba
+        } else {
+            if (!isToday() || !isTarget(ctx) || seenOnDate(ctx)) return
+            if (p.getInt("enviados", 0) > step) return
+            p.edit().putInt("enviados", step + 1).apply()
         }
+        val text = decode(STEPS.getOrNull(step)?.second ?: return)
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         val sound = Uri.parse("android.resource://${ctx.packageName}/${R.raw.especial_sonido}")
         if (nm.getNotificationChannel(CHANNEL) == null) {
@@ -134,12 +167,14 @@ object Especial {
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Alfa Music")
-            .setContentText("🎉 Hoy es un día especial… tocá acá")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSound(sound)
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
+        // Mismo número: cada aviso reemplaza al anterior (queda uno solo en la barra).
         runCatching { nm.notify(7, n) }
     }
 
@@ -150,7 +185,9 @@ object Especial {
 class AvisoReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            "uy.eco.musica.AVISO" -> Especial.notify(context, intent.getBooleanExtra("prueba", false))
+            "uy.eco.musica.AVISO" -> Especial.notify(
+                context, intent.getIntExtra("paso", 0), intent.getBooleanExtra("prueba", false),
+            )
             else -> Especial.schedule(context)
         }
     }

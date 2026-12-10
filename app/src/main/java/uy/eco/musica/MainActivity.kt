@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                     if (unlocked && Especial.showNow.value) {
                         // Pausa la música mientras se ve el cartel y la retoma al cerrarlo.
                         val wasPlaying = remember { ui.isPlaying.also { if (it) ui.controller?.pause() } }
+                        LaunchedEffect(Unit) { Especial.markSeen(this@MainActivity) }
                         EspecialOverlay(onClose = {
                             Especial.showNow.value = false
                             if (wasPlaying) ui.controller?.play()
