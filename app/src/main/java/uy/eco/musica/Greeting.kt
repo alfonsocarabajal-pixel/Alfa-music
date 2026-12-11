@@ -24,9 +24,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.util.Calendar
+import kotlin.random.Random
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 
-/** Saludo de bienvenida: título grande + frase. */
-data class Greeting(val title: String, val line: String)
+/** Saludo de bienvenida: título grande + frase. [special]: se muestra con cartel destacado. */
+data class Greeting(val title: String, val line: String, val special: Boolean = false)
 
 object Greetings {
 
@@ -46,6 +62,7 @@ object Greetings {
             it.get(Calendar.YEAR) == now.get(Calendar.YEAR) && it.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
         }
         val coin = Math.random() < 0.5
+        val diciembre = Greeting("ESTO ES DICIEMBRE PAPÁ!", "🍾 Preparate, $n, que se viene con todo 🎆", special = true)
 
         return when {
             lastVisit <= 0 -> pick(
@@ -73,7 +90,10 @@ object Greetings {
                 Greeting("¡RESUCITÓ $n! 🙏", "Prendan una vela, que volvió"),
                 Greeting("$n, ¿TE MUDASTE?", "Tu lugar en la pista sigue libre, eh"),
             )
+            // En diciembre, el cartel especial puede salir en cualquier situación (salvo la primera vez).
+            month == Calendar.DECEMBER && Math.random() < 0.3 -> diciembre
             month == Calendar.DECEMBER && coin -> pick(
+                diciembre,
                 Greeting("$n, ¿YA SE DECRETÓ LA BAJADA? 🕺", "Mientras tanto, calentamos acá"),
                 Greeting("$n, DICIEMBRE NO PERDONA 🍾", "Hígado listo, playlist también"),
                 Greeting("¡SE VIENEN LAS FIESTAS, $n! 🎄", "¿Quién pone la música? Obvio que vos"),
@@ -175,7 +195,8 @@ fun GreetingBanner(name: String) {
 
     val g = greeting ?: return
     AnimatedVisibility(visible = visible, exit = fadeOut() + shrinkVertically()) {
-        Surface(
+        if (g.special) SpecialBanner(g) { visible = false }
+        else Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,6 +215,73 @@ fun GreetingBanner(name: String) {
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
+        }
+    }
+}
+
+private class Spark(var x: Float, var y: Float, val vx: Float, val vy: Float, val color: Color, var life: Float)
+
+/** Cartel destacado: fondo dorado y rojo, letras grandes y fuegos artificiales chicos. */
+@Composable
+private fun SpecialBanner(g: Greeting, onClose: () -> Unit) {
+    val sparks = remember { ArrayList<Spark>() }
+    var frame by remember { mutableLongStateOf(0L) }
+    var area by remember { mutableStateOf(Size.Zero) }
+    val colors = listOf(Color.White, Color(0xFFFFE066), Color(0xFFFFB703), Color(0xFFFF4D6D), Color(0xFF8EECF5))
+
+    LaunchedEffect(area) {
+        if (area == Size.Zero) return@LaunchedEffect
+        var next = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (now > next) { // una explosión cada ~0,6 s en un lugar al azar
+                    next = now + 450_000_000L + Random.nextLong(300_000_000L)
+                    val cx = area.width * (0.08f + Random.nextFloat() * 0.84f)
+                    val cy = area.height * (0.15f + Random.nextFloat() * 0.5f)
+                    val c = colors.random()
+                    repeat(26) {
+                        val a = (it / 26f) * 2 * PI.toFloat()
+                        val v = (area.height / 55f) * (0.6f + Random.nextFloat() * 0.5f)
+                        sparks += Spark(cx, cy, cos(a) * v, sin(a) * v, c, 1f)
+                    }
+                }
+                val iter = sparks.iterator()
+                while (iter.hasNext()) {
+                    val p = iter.next()
+                    p.x += p.vx * p.life; p.y += p.vy * p.life + 0.6f; p.life -= 0.022f
+                    if (p.life <= 0f) iter.remove()
+                }
+                frame = now
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFE63946), Color(0xFF9D0208))))
+            .clickable(onClick = onClose),
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            if (size != area) area = size
+            frame
+            for (p in sparks) drawCircle(p.color.copy(alpha = p.life.coerceIn(0f, 1f)), radius = 2.6f + 2f * p.life, center = Offset(p.x, p.y))
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+            Text(
+                g.title,
+                fontSize = 30.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                style = TextStyle(shadow = Shadow(Color(0x99000000), Offset(0f, 4f), 6f)),
+            )
+            Text(
+                g.line,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFFFF3C4),
+            )
         }
     }
 }

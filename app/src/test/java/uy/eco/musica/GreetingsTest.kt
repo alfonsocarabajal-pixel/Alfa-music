@@ -52,4 +52,17 @@ class GreetingsTest {
             "CHOCO, ESTO YA ES AMOR ❤️", "¡TE ENGANCHASTE, CHOCO!", "CHOCO, ¿TE OLVIDASTE ALGO?")
         assertTrue(g.title, g.title in esperados)
     }
+
+    @Test
+    fun enDiciembreSaleElCartelEspecial() {
+        val now = at(2026, Calendar.DECEMBER, 15, 10)
+        val last = now.timeInMillis - 2L * 86_400_000L
+        val all = (1..400).map { Greetings.choose("Choco", last, now) }
+        val special = all.filter { it.special }
+        assertTrue("salió ${special.size} de 400", special.size in 80..250)
+        assertTrue(special.all { it.title == "ESTO ES DICIEMBRE PAPÁ!" })
+        // Fuera de diciembre no sale nunca.
+        val oct = at(2026, Calendar.OCTOBER, 15, 10)
+        assertTrue((1..300).none { Greetings.choose("Choco", oct.timeInMillis - 2L * 86_400_000L, oct).special })
+    }
 }
