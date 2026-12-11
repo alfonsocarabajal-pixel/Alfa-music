@@ -15,4 +15,5 @@ El usuario pidió no generar versiones por cambios chicos: se suben a `main` con
 **Ojo:** la revisión diaria publica sola cuando sale un extractor nuevo, y esa versión incluye todo lo que esté en `main`. Avisarle al usuario qué cambios pendientes van a salir así.
 - (ninguno: todo salió en la versión del 11/12)
 - «Fechas especiales» (Especial.kt / EspecialUi.kt) ya está en la app. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha.
-- Falta que el usuario pegue la regla de `errores` en Firebase: sin ella el registro de errores no guarda nada.
+- Regla de `errores` pegada en Firebase el 11/12 (la compilación la verifica).
+- Mudanza del grupo principal (11/12): sus playlists pasaron a `equipos/principal/playlists`. La ubicación vieja (`grupos/G/playlists`) la siguen usando las versiones viejas; cuando el usuario lo confirme, se vacía y queda solo la playlist «⚠️ TU APP ESTÁ VIEJA» (rama `mudanza-aviso`, que antes vuelve a copiar lo más nuevo).
