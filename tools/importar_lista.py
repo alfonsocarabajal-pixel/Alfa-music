@@ -115,7 +115,7 @@ def all_groups():
 
 
 def collection(g):
-    return f"{GROUP_PATH}/playlists" if g == "principal" else f"{GROUP_PATH}/equipos/{g}/playlists"
+    return f"{GROUP_PATH}/equipos/{g}/playlists"  # el principal también (mudanza de dic/2026)
 
 
 def exists(url):

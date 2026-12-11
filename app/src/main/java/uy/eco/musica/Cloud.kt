@@ -40,7 +40,9 @@ object Cloud {
     private val collectionPath get() = collectionFor(groupId)
 
     private fun collectionFor(group: String) =
-        if (group == "principal") "$groupPath/playlists" else "$groupPath/equipos/$group/playlists"
+        // Todos los grupos, incluido el principal, en su propia carpeta. La ubicación vieja del
+        // principal ("$groupPath/playlists") queda solo para avisarles a las versiones viejas.
+        "$groupPath/equipos/$group/playlists"
     internal const val API = "https://firestore.googleapis.com/v1/"
 
     /** Todas las playlists del grupo, la más reciente primero. */

@@ -153,7 +153,7 @@ jobs:
         run: |
           P="$FS_PROJECT"; G="$FS_GROUP"
           ROOT="projects/$P/databases/(default)/documents"
-          DOC="$ROOT/grupos/$G/playlists/zz-prueba-compilacion"
+          DOC="$ROOT/grupos/$G/equipos/principal/playlists/zz-prueba-compilacion"
           API="https://firestore.googleapis.com/v1"
           fail() { echo "::error::$1"; echo "$2" | head -c 600; exit 1; }
           BODY=$(jq -n --arg n "$DOC" '{writes:[{update:{name:$n,fields:{
@@ -161,7 +161,7 @@ jobs:
             actualizada:{integerValue:"0"},canciones:{arrayValue:{values:[]}}}}}]}')
           R=$(curl -s -w '\n%{http_code}' -X POST "$API/$ROOT:commit" -H 'Content-Type: application/json' -d "$BODY")
           [ "$(echo "$R" | tail -1)" = "200" ] || fail "Firebase rechazó la escritura (¿reglas publicadas? ¿base creada?)" "$R"
-          R=$(curl -s -w '\n%{http_code}' "$API/$ROOT/grupos/$G/playlists?pageSize=5")
+          R=$(curl -s -w '\n%{http_code}' "$API/$ROOT/grupos/$G/equipos/principal/playlists?pageSize=5")
           [ "$(echo "$R" | tail -1)" = "200" ] || fail "Firebase rechazó la lectura" "$R"
           BODY=$(jq -n --arg n "$DOC" '{writes:[{delete:$n}]}')
           R=$(curl -s -w '\n%{http_code}' -X POST "$API/$ROOT:commit" -H 'Content-Type: application/json' -d "$BODY")

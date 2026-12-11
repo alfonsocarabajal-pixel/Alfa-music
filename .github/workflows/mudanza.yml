@@ -1,0 +1,23 @@
+name: Mudanza de playlists del grupo principal
+
+on:
+  push:
+    branches: [mudanza-copiar, mudanza-aviso]
+
+jobs:
+  mudanza:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mudar
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          if [ "${{ github.ref_name }}" = "mudanza-aviso" ]; then
+            python3 tools/mudanza_principal.py --copiar && python3 tools/mudanza_principal.py --aviso
+          else
+            python3 tools/mudanza_principal.py --copiar
+          fi
