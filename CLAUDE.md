@@ -16,4 +16,4 @@ El usuario pidió no generar versiones por cambios chicos: se suben a `main` con
 - (ninguno: todo salió en la versión del 11/12)
 - «Fechas especiales» (Especial.kt / EspecialUi.kt) ya está en la app. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha.
 - Regla de `errores` pegada en Firebase el 11/12 (la compilación la verifica).
-- Mudanza del grupo principal (11/12): sus playlists pasaron a `equipos/principal/playlists`. La ubicación vieja (`grupos/G/playlists`) la siguen usando las versiones viejas; cuando el usuario lo confirme, se vacía y queda solo la playlist «⚠️ TU APP ESTÁ VIEJA» (rama `mudanza-aviso`, que antes vuelve a copiar lo más nuevo).
+- Mudanza del grupo principal (11/12): sus playlists pasaron a `equipos/principal/playlists`. La ubicación vieja (`grupos/G/playlists`) se vació el 11/12: solo tiene la playlist «⚠️ TU APP ESTÁ VIEJA» para las versiones viejas.
