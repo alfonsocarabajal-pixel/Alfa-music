@@ -53,3 +53,7 @@ Proyecto de uso personal. Usa la API interna de YouTube (no oficial): puede deja
 - Las emisoras están en `app/src/main/assets/emisoras.json` (nombre, banda, frecuencia, dirección y logo).
 - En cada compilación se prueba que cada emisora esté transmitiendo; si alguna no responde queda un aviso (no frena la compilación).
 
+## Diagnóstico
+- Si algo falla en un teléfono (activar el código, reproducir, buscar, actualizar, playlists o un cierre inesperado), queda anotado en Firebase y el administrador lo ve en Invitaciones → «Errores».
+- El audio suena tal como viene de YouTube (sin procesamiento de volumen).
+
