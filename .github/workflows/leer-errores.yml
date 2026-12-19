@@ -1,0 +1,27 @@
+name: Leer errores (cifrado)
+
+on:
+  push:
+    branches: [leer-errores]
+
+permissions:
+  contents: write
+
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leer y cifrar
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"
+          python3 tools/leer_errores.py
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in errores.json -out /tmp/errores.json.enc -pass env:ALFA_KS_PASS
+          git config user.name github-actions; git config user.email actions@github.com
+          git checkout --orphan datos-errores; git rm -rfq .
+          cp /tmp/errores.json.enc errores.json.enc; git add errores.json.enc
+          git commit -qm "Errores (cifrado)"; git push -f origin datos-errores
