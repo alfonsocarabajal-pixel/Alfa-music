@@ -108,6 +108,9 @@ for d in issued:
     acc = get(f"{GP}/cuentas/{code}")
     uid = s((acc or {}).get("fields"), "usuario")
     key = (norm(name), group)
+    if not uid and norm(name) == "denis":
+        uid = admin_user  # el administrador: una sola persona aunque también tenga una invitación
+        write(f"{GP}/cuentas/{code}", {"usuario": sval(uid)})
     if not uid:
         uid = by_name.get(key) or new_id()
         if key not in by_name:
