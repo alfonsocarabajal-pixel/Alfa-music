@@ -23,7 +23,7 @@ data class Invite(
     val device: String,
     val model: String,
     val activated: Long,
-    val group: String,
+    val group: String = "",
     val version: Int = 0,   // versión de la app que tiene instalada (0 = todavía no informó)
     val seen: Long = 0,     // última vez que abrió la app
     val karaoke: Boolean = false, // ¿ve la pestaña Karaoke?
@@ -31,11 +31,10 @@ data class Invite(
     val pretty: String get() = code
 }
 
-/** Un grupo: cada uno tiene sus propias playlists. El nombre solo lo ve el administrador. */
-data class Group(val id: String, val name: String)
-
 /**
- * Control de acceso con códigos de invitación y grupos, guardados en Firestore.
+ * Control de acceso con códigos de invitación, guardados en Firestore. Cada invitación
+ * corresponde a una persona («usuario»); varias invitaciones pueden ser de la misma persona
+ * (por ejemplo, si cambió de teléfono), y así conserva sus playlists.
  * La seguridad la ponen las reglas de Firebase: solo quien conoce la clave de
  * administrador (que no está dentro de la app) puede crear, mover o revocar códigos.
  */
@@ -60,12 +59,12 @@ class Access(context: Context) {
         get() = sp.getString("admin", "").orEmpty()
         private set(v) = sp.edit().putString("admin", v).apply()
 
-    /** Grupo cuyas playlists se ven en este teléfono. */
-    var groupId: String
-        get() = sp.getString("grupo", MAIN_GROUP).orEmpty().ifBlank { MAIN_GROUP }
-        set(v) {
-            sp.edit().putString("grupo", v).apply()
-            Cloud.groupId = v
+    /** La persona que usa este teléfono (sus playlists). */
+    var userId: String
+        get() = sp.getString("usuario", "").orEmpty()
+        private set(v) {
+            sp.edit().putString("usuario", v).apply()
+            Cloud.userId = v
         }
 
     val isAdmin: Boolean get() = adminKey.isNotBlank()
@@ -92,6 +91,7 @@ class Access(context: Context) {
         if (n.isBlank()) return
         sp.edit().putString("nombre", n.trim()).apply()
         displayName = n.trim()
+        Cloud.userName = displayName
         ErrorLog.who = displayName
     }
 
@@ -99,13 +99,14 @@ class Access(context: Context) {
     val activated: Boolean get() = !Cloud.enabled || code.isNotBlank() || isAdmin
 
     init {
-        Cloud.groupId = groupId
+        Cloud.userId = userId
+        Cloud.userName = displayName
         ErrorLog.who = displayName
     }
 
     fun clear() {
         sp.edit().clear().apply()
-        Cloud.groupId = MAIN_GROUP
+        Cloud.userId = ""
     }
 
     sealed interface Result {
@@ -130,6 +131,7 @@ class Access(context: Context) {
                 listIssued(norm) // falla con 403 si la clave no es la correcta
                 adminKey = norm
                 ErrorLog.who = displayName
+                runCatching { ensureAdminUser() }
                 Result.Ok
             } else {
                 val c = norm
@@ -153,9 +155,10 @@ class Access(context: Context) {
                     )
                 }
                 code = c
-                groupId = inv.group
                 saveKaraoke(inv.karaoke)
                 saveName(inv.name)
+                step = "buscar tus playlists"
+                userId = resolveUser(c, inv.name)
                 ErrorLog.who = inv.name
                 runCatching { reportUse() }
                 Result.Ok
@@ -188,14 +191,19 @@ class Access(context: Context) {
     fun stillValid(): Boolean = try {
         when {
             !Cloud.enabled -> true
-            isAdmin -> { listIssued(adminKey); true }
+            isAdmin -> {
+                listIssued(adminKey)
+                if (userId.isBlank()) runCatching { ensureAdminUser() }
+                true
+            }
             code.isBlank() -> false
             else -> {
                 val inv = getInvite(code)
                 if (inv != null && inv.device == deviceId) {
-                    if (inv.group != groupId) groupId = inv.group
                     if (inv.karaoke != karaoke) saveKaraoke(inv.karaoke)
                     if (inv.name != displayName) saveName(inv.name)
+                    // Al actualizar desde una versión con grupos, o si el administrador reasignó la invitación.
+                    runCatching { resolveUser(code, inv.name).let { if (it != userId) userId = it } }
                     runCatching { reportUse() }
                     true
                 } else false
@@ -205,6 +213,52 @@ class Access(context: Context) {
         !(e.code == 403 || e.code == 404)
     } catch (e: IOException) {
         true
+    }
+
+    // ---- Usuarios ----
+
+    private fun accountPath(c: String) = "${Cloud.accountsPath}/$c"
+    private fun userPath(u: String) = "${Cloud.usersPath}/$u"
+
+    /** La persona de una invitación. Si todavía no tiene (invitación vieja), se crea. */
+    private fun resolveUser(c: String, name: String): String {
+        val existing = try {
+            JSONObject(Cloud.http("GET", Cloud.API + accountPath(c))).optJSONObject("fields")?.str("usuario")
+        } catch (e: HttpError) {
+            if (e.code == 404) null else throw e
+        }
+        if (!existing.isNullOrBlank()) return existing
+        val u = Cloud.newId(16)
+        Cloud.commit(userWrite(u, name, true), accountWrite(c, u))
+        return u
+    }
+
+    private fun userWrite(u: String, name: String, active: Boolean) = JSONObject()
+        .put(
+            "update", JSONObject().put("name", userPath(u)).put(
+                "fields", JSONObject().put("nombre", str(name.trim().take(40).ifBlank { "Sin nombre" }))
+                    .put("activo", Cloud.bool(active))
+            )
+        )
+
+    private fun accountWrite(c: String, u: String) = JSONObject()
+        .put("update", JSONObject().put("name", accountPath(c)).put("fields", JSONObject().put("usuario", str(u))))
+
+    private fun userOf(c: String): String? = try {
+        JSONObject(Cloud.http("GET", Cloud.API + accountPath(c))).optJSONObject("fields")?.str("usuario")
+    } catch (e: HttpError) {
+        if (e.code == 404) null else throw e
+    }
+
+        /** El administrador también es un usuario (con sus propias playlists). */
+    private fun ensureAdminUser() {
+        val u = adminUserId(adminKey)
+        Cloud.commit(
+            JSONObject()
+                .put("update", JSONObject().put("name", userPath(u)).put("fields", JSONObject().put("nombre", str("Denis")).put("activo", Cloud.bool(true))))
+        )
+        userId = u
+        if (displayName.isBlank()) saveName("Denis")
     }
 
     private fun normalize(s: String) = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
@@ -295,31 +349,18 @@ class Access(context: Context) {
                 .thenByDescending { it.created }
         )
 
-    /** Los grupos, con el principal primero. */
-    fun listGroups(): List<Group> {
-        val groups = listDocs(adminPath(adminKey, "grupos"))
-            .map { (id, f) -> Group(id, f?.str("nombre").orEmpty().ifBlank { "Sin nombre" }) }
-        val main = groups.firstOrNull { it.id == MAIN_GROUP } ?: Group(MAIN_GROUP, "Principal")
-        return listOf(main) + groups.filter { it.id != MAIN_GROUP }.sortedBy { it.name.lowercase() }
-    }
-
-    fun createGroup(name: String): Group {
-        val id = String(CharArray(12) { GROUP_CHARS[Cloud.random.nextInt(GROUP_CHARS.length)] })
-        val n = name.trim().take(40).ifBlank { "Sin nombre" }
-        Cloud.commit(
-            JSONObject().put(
-                "update", JSONObject().put("name", adminPath(adminKey, "grupos", id))
-                    .put("fields", JSONObject().put("nombre", str(n)))
-            ).put("currentDocument", JSONObject().put("exists", false))
-        )
-        return Group(id, n)
-    }
-
-    fun createInvite(name: String, group: String): Invite {
+    /**
+     * Crea una invitación. Si [forUser] no es null, la invitación es de esa persona (que conserva
+     * sus playlists, por ejemplo si cambió de teléfono); si no, es una persona nueva.
+     */
+    fun createInvite(name: String, forUser: AppUser? = null): Invite {
+        val group = MAIN_GROUP // las versiones viejas todavía leen el grupo
+        val u = forUser?.id ?: Cloud.newId(16)
+        val personName = forUser?.name ?: name
         repeat(5) {
             val c = WORDS[Cloud.random.nextInt(WORDS.size)] + (10 + Cloud.random.nextInt(90))
             val now = System.currentTimeMillis()
-            val n = name.trim().take(40).ifBlank { "Sin nombre" }
+            val n = personName.trim().take(40).ifBlank { "Sin nombre" }
             try {
                 Cloud.commit(
                     JSONObject().put(
@@ -342,6 +383,8 @@ class Access(context: Context) {
                                 .put("grupo", str(group))
                         )
                     ).put("currentDocument", JSONObject().put("exists", false)),
+                    userWrite(u, n, true),
+                    accountWrite(c, u),
                 )
                 return Invite(c, n, now, 0, "", "", 0, group)
             } catch (e: HttpError) {
@@ -365,21 +408,19 @@ class Access(context: Context) {
         )
     }
 
-    /** Cambia a alguien de grupo. Se aplica la próxima vez que abra la app. */
-    fun moveInvite(c: String, group: String) {
-        val g = JSONObject().put("grupo", str(group))
-        Cloud.commit(
-            JSONObject()
-                .put("update", JSONObject().put("name", adminPath(adminKey, "emitidas", c)).put("fields", g))
-                .put("updateMask", mask("grupo")),
-            JSONObject()
-                .put("update", JSONObject().put("name", invitePath(c)).put("fields", g))
-                .put("updateMask", mask("grupo"))
-                .put("currentDocument", JSONObject().put("exists", true)),
-        )
-    }
-
     fun revoke(c: String) {
+        // La persona deja de aparecer para compartirle playlists (vuelve si se le hace otra invitación).
+        runCatching {
+            val u = userOf(c)
+            // Si la persona tiene otra invitación vigente (cambió de teléfono), sigue activa.
+            val stillHasOther = !u.isNullOrBlank() && listIssued(adminKey)
+                .filter { it.revoked == 0L && it.code != c }
+                .any { userOf(it.code) == u }
+            if (!u.isNullOrBlank() && !stillHasOther) Cloud.commit(
+                JSONObject().put("update", JSONObject().put("name", userPath(u)).put("fields", JSONObject().put("activo", Cloud.bool(false))))
+                    .put("updateMask", mask("activo"))
+            )
+        }
         Cloud.commit(
             JSONObject()
                 .put(
@@ -392,9 +433,13 @@ class Access(context: Context) {
     }
 
     companion object {
-        /** El grupo original (el de las playlists que ya existían). */
+        /** Grupo que se les anota a las invitaciones (lo leen las versiones viejas). */
         const val MAIN_GROUP = "principal"
-        private const val GROUP_CHARS = "abcdefghijkmnpqrstuvwxyz23456789"
+
+        /** El usuario del administrador: sale de su clave, sin guardar la clave en ningún lado. */
+        fun adminUserId(key: String): String =
+            "adm-" + java.security.MessageDigest.getInstance("SHA-256").digest(("alfa:" + key).toByteArray())
+                .joinToString("") { "%02x".format(it) }.take(16)
 
         /** Palabras cortas y fáciles de recordar para los códigos (sin tildes ni Ñ). */
         val WORDS = listOf(

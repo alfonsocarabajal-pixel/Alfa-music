@@ -1,8 +1,5 @@
 package uy.eco.musica
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -12,17 +9,21 @@ import java.net.URLEncoder
 import java.security.SecureRandom
 
 /**
- * Playlists compartidas del grupo, guardadas en Firebase Firestore mediante su API REST.
- * Sin SDK de Firebase: así la app sigue pesando muy poco.
- * Todas las funciones bloquean: llamarlas fuera del hilo principal.
- */
-/**
  * Error HTTP del servidor (404 = no existe, 403 = sin permiso).
  * [detail] es lo que explicó el servidor (por ejemplo "PERMISSION_DENIED: Missing or insufficient permissions").
  */
 class HttpError(val code: Int, val detail: String = "") :
     IOException("Error $code del servidor" + if (detail.isNotBlank()) " ($detail)" else "")
 
+/** Una persona que usa la app (para compartir playlists). */
+data class AppUser(val id: String, val name: String, val active: Boolean = true)
+
+/**
+ * Playlists en Firebase Firestore, mediante su API REST (sin SDK: así la app pesa muy poco).
+ * Cada playlist tiene dueño y la ven quienes están en «participantes»; la editan los «editores».
+ * Las de Alfa Music («oficiales») las ven todos.
+ * Todas las funciones bloquean: llamarlas fuera del hilo principal.
+ */
 object Cloud {
 
     private val project = BuildConfig.FS_PROJECT
@@ -32,75 +33,163 @@ object Cloud {
 
     internal val docsRoot get() = "projects/$project/databases/(default)/documents"
     internal val groupPath get() = "$docsRoot/grupos/$group"
-
-    /** Grupo activo. Lo fija [Access]; la interfaz lo observa para recargar las playlists. */
-    var groupId by mutableStateOf("principal")
-
-    // El grupo principal conserva la ubicación original, así no hubo que mover nada.
-    private val collectionPath get() = collectionFor(groupId)
-
-    private fun collectionFor(group: String) =
-        // Todos los grupos, incluido el principal, en su propia carpeta. La ubicación vieja del
-        // principal ("$groupPath/playlists") queda solo para avisarles a las versiones viejas.
-        "$groupPath/equipos/$group/playlists"
     internal const val API = "https://firestore.googleapis.com/v1/"
 
-    /** Todas las playlists del grupo, la más reciente primero. */
-    fun list(): List<Playlist> {
+    /** El usuario de este teléfono. Lo fija [Access]. */
+    @Volatile var userId: String = ""
+    @Volatile var userName: String = ""
+
+    private val listsPath get() = "$groupPath/listas"
+    private val officialPath get() = "$groupPath/oficiales"
+    internal val usersPath get() = "$groupPath/usuarios"
+    internal val accountsPath get() = "$groupPath/cuentas"
+
+    // ---- Lectura ----
+
+    /** Las playlists que ve este usuario (suyas y compartidas con él). */
+    fun listMine(): List<Playlist> {
+        if (userId.isBlank()) return emptyList()
+        val q = JSONObject().put(
+            "structuredQuery", JSONObject()
+                .put("from", JSONArray().put(JSONObject().put("collectionId", "listas")))
+                .put(
+                    "where", JSONObject().put(
+                        "fieldFilter", JSONObject()
+                            .put("field", JSONObject().put("fieldPath", "participantes"))
+                            .put("op", "ARRAY_CONTAINS")
+                            .put("value", str(userId))
+                    )
+                )
+        )
+        val res = JSONArray(http("POST", "$API$groupPath:runQuery", q.toString()))
+        val out = mutableListOf<Playlist>()
+        for (i in 0 until res.length()) res.optJSONObject(i)?.optJSONObject("document")?.let { parse(it) }?.let(out::add)
+        return out.sortedByDescending { it.updated }
+    }
+
+    /** Todas las playlists de todos (solo el administrador). */
+    fun listAll(): List<Playlist> = listCollection(listsPath).sortedByDescending { it.updated }
+
+    /** Las playlists de Alfa Music, que ven todos. */
+    fun listOfficial(): List<Playlist> =
+        listCollection(officialPath).map { it.copy(official = true) }.sortedBy { it.name.lowercase() }
+
+    private fun listCollection(path: String): List<Playlist> {
         val out = mutableListOf<Playlist>()
         var token: String? = null
         do {
             val url = buildString {
-                append(API).append(collectionPath).append("?pageSize=300")
+                append(API).append(path).append("?pageSize=300")
                 token?.let { append("&pageToken=").append(URLEncoder.encode(it, "UTF-8")) }
             }
-            val res = JSONObject(http("GET", url))
+            val res = try {
+                JSONObject(http("GET", url))
+            } catch (e: HttpError) {
+                if (e.code == 404) return out else throw e
+            }
             res.optJSONArray("documents")?.let { docs ->
                 for (i in 0 until docs.length()) parse(docs.getJSONObject(i))?.let(out::add)
             }
             token = res.optString("nextPageToken").ifBlank { null }
         } while (token != null)
-        return out.sortedByDescending { it.updated }
+        return out
     }
 
     /** Una playlist tal como está ahora en el servidor (null si ya no existe). */
     fun get(id: String): Playlist? = try {
-        parse(JSONObject(http("GET", "$API$collectionPath/$id")))
+        parse(JSONObject(http("GET", "$API$listsPath/$id")))
     } catch (e: HttpError) {
         if (e.code == 404) null else throw e
     }
 
-    /** Crea la playlist (si no tiene id) o reemplaza la existente. Devuelve la versión guardada. */
-    /** Guarda una copia independiente de la playlist en otro grupo (solo lo usa el administrador). */
-    fun copyToGroup(p: Playlist, group: String): Playlist = save(p.copy(id = ""), group)
+    /** Las personas que usan la app, por nombre. */
+    fun users(): List<AppUser> {
+        val res = try {
+            JSONObject(http("GET", "$API$usersPath?pageSize=300"))
+        } catch (e: HttpError) {
+            if (e.code == 404) return emptyList() else throw e
+        }
+        val docs = res.optJSONArray("documents") ?: return emptyList()
+        return (0 until docs.length()).mapNotNull { i ->
+            val d = docs.getJSONObject(i)
+            val f = d.optJSONObject("fields") ?: return@mapNotNull null
+            AppUser(
+                id = d.optString("name").substringAfterLast('/'),
+                name = f.str("nombre").ifBlank { "Sin nombre" },
+                active = f.optJSONObject("activo")?.optBoolean("booleanValue") != false,
+            )
+        }.sortedBy { it.name.lowercase() }
+    }
 
-    fun save(p: Playlist, group: String = groupId): Playlist {
+    // ---- Escritura ----
+
+    /** Crea la playlist (si no tiene id, como propia y privada) o reemplaza la existente. */
+    fun save(p: Playlist): Playlist {
+        require(!p.official) { "Las playlists de Alfa Music no se modifican desde la app" }
+        val isNew = p.id.isBlank()
+        val owner = p.owner.ifBlank { userId }
         val saved = p.copy(
             id = p.id.ifBlank { newId() },
             name = p.name.trim().take(80).ifBlank { "Sin nombre" },
-            author = p.author.trim().take(40),
+            author = p.author.trim().take(40).ifBlank { userName },
             updated = System.currentTimeMillis(),
             songs = p.songs.distinctBy { it.id }.take(500),
+            owner = owner,
+            members = if (isNew) listOf(owner) else (p.members + owner).distinct(),
+            editors = if (isNew) listOf(owner) else (p.editors + owner).distinct(),
         )
-        val write = JSONObject().put(
-            "update",
-            JSONObject()
-                .put("name", "${collectionFor(group)}/${saved.id}")
-                .put("fields", fields(saved))
-        )
-        commit(write)
+        commit(JSONObject().put("update", JSONObject().put("name", "$listsPath/${saved.id}").put("fields", fields(saved))))
         return saved
     }
 
+    /**
+     * Comparte la playlist con [user]. Solo toca quién la ve y quién la edita, así no pisa
+     * canciones que otro haya agregado mientras tanto.
+     */
+    fun share(p: Playlist, user: String, canEdit: Boolean): Playlist {
+        val fresh = get(p.id) ?: throw IOException("La playlist ya no existe")
+        val members = (fresh.members + user).distinct()
+        val editors = if (canEdit) (fresh.editors + user).distinct() else fresh.editors - user
+        setAccess(fresh.id, members, editors)
+        return fresh.copy(members = members, editors = editors)
+    }
+
+    /** Deja de compartirla con [user] (o, si [user] soy yo, la quito de mi lista). */
+    fun unshare(p: Playlist, user: String): Playlist {
+        val fresh = get(p.id) ?: return p.copy(members = p.members - user, editors = p.editors - user)
+        val members = fresh.members - user
+        val editors = fresh.editors - user
+        setAccess(fresh.id, members, editors)
+        return fresh.copy(members = members, editors = editors)
+    }
+
+    private fun setAccess(id: String, members: List<String>, editors: List<String>) {
+        commit(
+            JSONObject()
+                .put(
+                    "update", JSONObject().put("name", "$listsPath/$id").put(
+                        "fields", JSONObject()
+                            .put("participantes", strArray(members))
+                            .put("editores", strArray(editors))
+                    )
+                )
+                .put("updateMask", JSONObject().put("fieldPaths", JSONArray(listOf("participantes", "editores"))))
+                .put("currentDocument", JSONObject().put("exists", true))
+        )
+    }
+
     fun delete(id: String) {
-        commit(JSONObject().put("delete", "$collectionPath/$id"))
+        commit(JSONObject().put("delete", "$listsPath/$id"))
     }
 
     // ---- Formato de Firestore ----
 
     internal fun str(v: String) = JSONObject().put("stringValue", v)
     internal fun int(v: Long) = JSONObject().put("integerValue", v.toString())
+    internal fun bool(v: Boolean) = JSONObject().put("booleanValue", v)
     internal fun map(f: JSONObject) = JSONObject().put("mapValue", JSONObject().put("fields", f))
+    internal fun strArray(v: List<String>) =
+        JSONObject().put("arrayValue", JSONObject().put("values", JSONArray().apply { v.forEach { put(str(it)) } }))
 
     private fun fields(p: Playlist): JSONObject {
         val songs = JSONArray()
@@ -122,6 +211,9 @@ object Cloud {
             .put("autor", str(p.author))
             .put("actualizada", int(p.updated))
             .put("canciones", JSONObject().put("arrayValue", JSONObject().put("values", songs)))
+            .put("duenio", str(p.owner))
+            .put("participantes", strArray(p.members))
+            .put("editores", strArray(p.editors))
     }
 
     internal fun JSONObject.str(key: String): String =
@@ -130,7 +222,12 @@ object Cloud {
     internal fun JSONObject.long(key: String): Long =
         optJSONObject(key)?.let { it.optString("integerValue").toLongOrNull() ?: it.optLong("doubleValue") } ?: 0L
 
-    private fun parse(doc: JSONObject): Playlist? {
+    internal fun JSONObject.strList(key: String): List<String> {
+        val values = optJSONObject(key)?.optJSONObject("arrayValue")?.optJSONArray("values") ?: return emptyList()
+        return (0 until values.length()).mapNotNull { values.optJSONObject(it)?.optString("stringValue")?.ifBlank { null } }
+    }
+
+    internal fun parse(doc: JSONObject): Playlist? {
         val id = doc.optString("name").substringAfterLast('/').ifBlank { return null }
         val f = doc.optJSONObject("fields") ?: return null
         val values = f.optJSONObject("canciones")?.optJSONObject("arrayValue")?.optJSONArray("values")
@@ -156,6 +253,9 @@ object Cloud {
             author = f.str("autor"),
             updated = f.long("actualizada"),
             songs = songs,
+            owner = f.str("duenio"),
+            members = f.strList("participantes"),
+            editors = f.strList("editores"),
         )
     }
 
@@ -198,5 +298,5 @@ object Cloud {
     internal val random = SecureRandom()
     private const val CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
-    private fun newId(): String = String(CharArray(20) { CHARS[random.nextInt(CHARS.length)] })
+    internal fun newId(n: Int = 20): String = String(CharArray(n) { CHARS[random.nextInt(CHARS.length)] })
 }

@@ -265,8 +265,8 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         lists,
                         current = ui.loadedId,
                         access = access,
-                        onGroupChanged = { ui.markLoaded(null) },
                         onOpen = { openPlaylist = it },
+                        notify = notify,
                     )
                     else PlaylistDetail(id, lists, ui, access, onBack = { openPlaylist = null }, notify = notify)
                 }

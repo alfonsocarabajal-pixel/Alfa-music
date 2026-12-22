@@ -4,8 +4,6 @@ on:
   push:
     branches: [main, sincronizar-listas, reimportar-listas, probar-listas]
     paths: ["listas/**", "tools/importar_lista.py", ".github/workflows/importar-lista.yml"]
-  schedule:
-    - cron: "40 9 * * *"   # todos los días: agrega las listas en los grupos nuevos que no las tengan
   workflow_dispatch:
     inputs:
       archivo:

@@ -1,8 +1,8 @@
-name: Mudanza de playlists del grupo principal
+name: Mudanzas de playlists
 
 on:
   push:
-    branches: [mudanza-copiar, mudanza-aviso]
+    branches: [mudanza-listas-prueba, mudanza-listas]
 
 jobs:
   mudanza:
@@ -16,8 +16,8 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
           set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
           echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
-          if [ "${{ github.ref_name }}" = "mudanza-aviso" ]; then
-            python3 tools/mudanza_principal.py --copiar && python3 tools/mudanza_principal.py --aviso
+          if [ "${{ github.ref_name }}" = "mudanza-listas" ]; then
+            python3 tools/mudanza_listas.py
           else
-            python3 tools/mudanza_principal.py --copiar
+            python3 tools/mudanza_listas.py --prueba
           fi

@@ -1,9 +1,7 @@
 package uy.eco.musica
 
+import android.content.Context
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,21 +18,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,9 +60,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Estado de las playlists compartidas del grupo. */
+/**
+ * Estado de las playlists: las de esta persona (propias y compartidas con ella), las de
+ * Alfa Music, y —solo para el administrador— todas las de todos.
+ */
 class SharedLists {
-    var items by mutableStateOf<List<Playlist>>(emptyList())
+    var mine by mutableStateOf<List<Playlist>>(emptyList())
+        private set
+    var official by mutableStateOf<List<Playlist>>(emptyList())
+        private set
+    var users by mutableStateOf<Map<String, AppUser>>(emptyMap())
         private set
     var loading by mutableStateOf(false)
         private set
@@ -64,27 +78,41 @@ class SharedLists {
     var loadedOnce by mutableStateOf(false)
         private set
 
-    private var loadedGroup = ""
+    /** Solo el administrador: ver las playlists de todos. */
+    var showAll by mutableStateOf(false)
 
-    fun byId(id: String) = items.firstOrNull { it.id == id }
+    /** Las playlists que muestra «Mis playlists» (o todas, si el administrador eligió «Ver todas»). */
+    val items: List<Playlist> get() = mine
 
-    suspend fun refresh() {
+    fun byId(id: String) = mine.firstOrNull { it.id == id } ?: official.firstOrNull { it.id == id }
+
+    fun name(user: String) = when (user) {
+        Cloud.userId -> "vos"
+        else -> users[user]?.name ?: "alguien"
+    }
+
+    suspend fun refresh(admin: Boolean) {
         if (!Cloud.enabled) return
-        if (Cloud.groupId != loadedGroup) {
-            // Cambió el grupo: no se muestran las playlists del grupo anterior mientras carga.
-            items = emptyList()
-            loadedOnce = false
-            loadedGroup = Cloud.groupId
-        }
         loading = true
         error = null
-        withContext(Dispatchers.IO) { runCatching { Cloud.list() } }
-            .onSuccess { items = it; loadedOnce = true }
-            .onFailure {
-                ErrorLog.report("Cargar playlists", ErrorLog.describe(it))
-                error = "No se pudieron cargar las playlists. Revisá la conexión."
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val lists = if (admin && showAll) Cloud.listAll() else Cloud.listMine()
+                val off = runCatching { Cloud.listOfficial() }.getOrDefault(official)
+                val people = runCatching { Cloud.users().associateBy { it.id } }.getOrDefault(users)
+                Triple(lists, off, people)
             }
+        }.onSuccess { (lists, off, people) ->
+            mine = lists; official = off; users = people; loadedOnce = true
+        }.onFailure {
+            ErrorLog.report("Cargar playlists", ErrorLog.describe(it))
+            error = "No se pudieron cargar las playlists. Revisá la conexión."
+        }
         loading = false
+    }
+
+    private fun replace(p: Playlist) {
+        mine = (listOf(p) + mine.filter { it.id != p.id }).sortedByDescending { it.updated }
     }
 
     /** Guarda y actualiza la lista local. Devuelve null si falló. */
@@ -93,9 +121,14 @@ class SharedLists {
             .onFailure { ErrorLog.report("Guardar playlist", "«${p.name}» · ${ErrorLog.describe(it)}") }
             .getOrNull()
             ?: return null
-        items = (listOf(saved) + items.filter { it.id != saved.id }).sortedByDescending { it.updated }
+        replace(saved)
         return saved
     }
+
+    /** Una copia propia y privada (de una de Alfa Music, o de una que solo puedo escuchar). */
+    suspend fun copyToMine(p: Playlist): Playlist? = save(
+        p.copy(id = "", owner = "", members = emptyList(), editors = emptyList(), official = false, author = Cloud.userName)
+    )
 
     enum class AddResult { ADDED, ALREADY_THERE, FAILED }
 
@@ -110,13 +143,51 @@ class SharedLists {
         return if (save(fresh.copy(songs = fresh.songs + song)) != null) AddResult.ADDED else AddResult.FAILED
     }
 
+    suspend fun share(p: Playlist, user: String, canEdit: Boolean): Boolean =
+        withContext(Dispatchers.IO) { runCatching { Cloud.share(p, user, canEdit) } }
+            .onSuccess { replace(it) }
+            .onFailure { ErrorLog.report("Compartir playlist", ErrorLog.describe(it)) }
+            .isSuccess
+
+    suspend fun unshare(p: Playlist, user: String): Boolean =
+        withContext(Dispatchers.IO) { runCatching { Cloud.unshare(p, user) } }
+            .onSuccess { updated ->
+                if (user == Cloud.userId && !showAll) mine = mine.filter { it.id != p.id } else replace(updated)
+            }
+            .onFailure { ErrorLog.report("Dejar de compartir", ErrorLog.describe(it)) }
+            .isSuccess
+
     suspend fun delete(id: String): Boolean {
         val ok = withContext(Dispatchers.IO) { runCatching { Cloud.delete(id) } }
             .onFailure { ErrorLog.report("Borrar playlist", ErrorLog.describe(it)) }
             .isSuccess
-        if (ok) items = items.filter { it.id != id }
+        if (ok) mine = mine.filter { it.id != id }
         return ok
     }
+
+    /** Las playlists que alguien me compartió desde la última vez que miré (para avisar). */
+    fun newlyShared(context: Context): List<Playlist> {
+        val sp = context.getSharedPreferences("playlists", Context.MODE_PRIVATE)
+        val seen = sp.getStringSet("vistas", null)
+        val ids = mine.map { it.id }.toSet()
+        sp.edit().putStringSet("vistas", ids).apply()
+        if (seen == null) return emptyList() // primera vez: no se avisa de todo lo que ya había
+        return mine.filter { it.id !in seen && it.owner != Cloud.userId && it.owner.isNotBlank() }
+    }
+}
+
+/** «con Ana y Beto» / «de Ana» / «solo escuchar»: lo que se muestra debajo del nombre. */
+private fun describe(p: Playlist, lists: SharedLists, admin: Boolean): String {
+    val me = Cloud.userId
+    val parts = mutableListOf("${p.songs.size} canciones")
+    if (p.official) return (parts + "de Alfa Music").joinToString(" · ")
+    if (p.owner.isNotBlank() && p.owner != me) parts += "de ${lists.name(p.owner)}"
+    val others = p.members.filter { it != me && it != p.owner }
+    if (p.shared && others.isNotEmpty()) parts += "👥 con " + others.take(3).joinToString(", ") { lists.name(it) } +
+        if (others.size > 3) " y ${others.size - 3} más" else ""
+    else if (p.shared && p.owner == me) parts += "👥 compartida"
+    if (!p.canEdit(me, admin)) parts += "solo escuchar"
+    return parts.joinToString(" · ")
 }
 
 @Composable
@@ -124,14 +195,20 @@ fun PlaylistsList(
     lists: SharedLists,
     current: String,
     access: Access,
-    onGroupChanged: () -> Unit,
     onOpen: (String) -> Unit,
+    notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Cloud.groupId) { lists.refresh() }
+    val context = LocalContext.current
+    LaunchedEffect(lists.showAll) {
+        lists.refresh(access.isAdmin)
+        if (!lists.showAll) lists.newlyShared(context).take(3).forEach {
+            notify("${lists.name(it.owner).replaceFirstChar { c -> c.uppercase() }} te compartió «${it.name}»")
+        }
+    }
 
     if (!Cloud.enabled) {
-        CenterMessage("Las playlists compartidas todavía no están configuradas.")
+        CenterMessage("Las playlists todavía no están configuradas.")
         return
     }
 
@@ -142,39 +219,57 @@ fun PlaylistsList(
                 .padding(start = 16.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(
+                if (lists.showAll) "Playlists de todos" else "Mis playlists",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
             if (access.isAdmin) {
-                Box(Modifier.weight(1f)) { GroupSwitcher(access, onGroupChanged) }
-            } else {
-                Text("Playlists del grupo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                FilterChip(selected = lists.showAll, onClick = { lists.showAll = !lists.showAll }, label = { Text("Ver todas") })
             }
-            IconButton(onClick = { scope.launch { lists.refresh() } }) {
+            IconButton(onClick = { scope.launch { lists.refresh(access.isAdmin) } }) {
                 Icon(Icons.Default.Refresh, contentDescription = "Actualizar")
             }
         }
         Box(Modifier.fillMaxSize()) {
             when {
-                lists.loading && lists.items.isEmpty() ->
-                    CircularProgressIndicator(Modifier.align(Alignment.Center))
-
-                lists.error != null && lists.items.isEmpty() -> CenterMessage(lists.error.orEmpty())
-
-                lists.items.isEmpty() && lists.loadedOnce -> CenterMessage(
-                    "Todavía no hay playlists.\n\nArmá una cola con las canciones que quieras, " +
-                        "abrila con el botón de abajo a la derecha y guardala con 💾."
-                )
-
+                lists.loading && !lists.loadedOnce -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                lists.error != null && !lists.loadedOnce -> CenterMessage(lists.error.orEmpty())
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(lists.items, key = { it.id }) { p ->
+                    if (lists.items.isEmpty()) item {
+                        Text(
+                            "Todavía no tenés playlists.\n\nArmá una cola con las canciones que quieras, abrila con " +
+                                "el botón de abajo a la derecha y guardala con 💾. Solo la ves vos, hasta que la compartas.",
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(lists.items, key = { "m-" + it.id }) { p ->
                         SongRow(
                             thumb = p.songs.firstOrNull()?.thumb,
                             title = p.name,
-                            subtitle = listOfNotNull(
-                                "${p.songs.size} canciones",
-                                p.author.ifBlank { null }?.let { "de $it" },
-                            ).joinToString(" · "),
+                            subtitle = describe(p, lists, access.isAdmin),
                             highlighted = p.id == current,
                             onClick = { onOpen(p.id) },
                         ) {}
+                    }
+                    if (lists.official.isNotEmpty() && !lists.showAll) {
+                        item {
+                            Text(
+                                "De Alfa Music",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(lists.official, key = { "o-" + it.id }) { p ->
+                            SongRow(
+                                thumb = p.songs.firstOrNull()?.thumb,
+                                title = p.name,
+                                subtitle = describe(p, lists, access.isAdmin),
+                                highlighted = p.id == current,
+                                onClick = { onOpen(p.id) },
+                            ) {}
+                        }
                     }
                 }
             }
@@ -196,10 +291,15 @@ fun PlaylistDetail(
         LaunchedEffect(Unit) { onBack() }
         return
     }
+    val me = Cloud.userId
+    val admin = access.isAdmin
+    val canEdit = p.canEdit(me, admin)
+    val isOwner = p.isOwner(me, admin)
     val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    var copying by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
 
     fun update(changed: Playlist, okMessage: String? = null) = scope.launch {
         val saved = lists.save(changed)
@@ -226,24 +326,25 @@ fun PlaylistDetail(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            listOfNotNull(
-                                "${p.songs.size} canciones",
-                                p.author.ifBlank { null }?.let { "de $it" },
-                            ).joinToString(" · "),
+                            describe(p, lists, admin),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (access.isAdmin) {
-                        IconButton(onClick = { copying = true }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copiar a otro grupo")
+                    if (isOwner) {
+                        IconButton(onClick = { sharing = true }) {
+                            Icon(Icons.Default.PersonAdd, contentDescription = "Compartir")
                         }
-                    }
-                    IconButton(onClick = { renaming = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Cambiar nombre")
-                    }
-                    IconButton(onClick = { deleting = true }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Borrar playlist")
+                        IconButton(onClick = { renaming = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Cambiar nombre")
+                        }
+                        IconButton(onClick = { deleting = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Borrar playlist")
+                        }
+                    } else if (!p.official && me in p.members) {
+                        IconButton(onClick = { leaving = true }) {
+                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Quitar de mi lista")
+                        }
                     }
                 }
                 Row(
@@ -261,6 +362,21 @@ fun PlaylistDetail(
                         Text("Aleatorio")
                     }
                 }
+                if (!canEdit) {
+                    TextButton(
+                        modifier = Modifier.padding(start = 4.dp),
+                        onClick = {
+                            scope.launch {
+                                val copy = lists.copyToMine(p)
+                                notify(if (copy != null) "Copia guardada en tus playlists: la podés modificar" else "No se pudo copiar. Revisá la conexión.")
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Guardar una copia para mí")
+                    }
+                }
             }
         }
         if (p.songs.isEmpty()) {
@@ -274,7 +390,7 @@ fun PlaylistDetail(
                 highlighted = ui.loadedId == p.id && ui.current?.mediaId == s.id,
                 onClick = { ui.playPlaylist(p, start = i) },
             ) {
-                IconButton(onClick = {
+                if (canEdit) IconButton(onClick = {
                     update(p.copy(songs = p.songs.filterIndexed { j, _ -> j != i }), "Canción quitada")
                 }) {
                     Icon(Icons.Default.Close, contentDescription = "Quitar de la playlist")
@@ -283,9 +399,7 @@ fun PlaylistDetail(
         }
     }
 
-    if (copying) {
-        CopyToGroupDialog(p, access, onDismiss = { copying = false }, notify = notify)
-    }
+    if (sharing) ShareDialog(p, lists, onDismiss = { sharing = false }, notify = notify)
 
     if (renaming) {
         NameDialog(
@@ -303,7 +417,12 @@ fun PlaylistDetail(
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("¿Borrar «${p.name}»?") },
-            text = { Text("Se borra para todo el grupo y no se puede recuperar.") },
+            text = {
+                Text(
+                    if (p.shared) "Se borra también para todos con quienes la compartiste, y no se puede recuperar."
+                    else "No se puede recuperar."
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = false
@@ -319,62 +438,108 @@ fun PlaylistDetail(
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancelar") } },
         )
     }
+
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("¿Quitar «${p.name}» de tu lista?") },
+            text = { Text("La playlist sigue existiendo para ${lists.name(p.owner)}. Si querés volver a verla, te la tiene que compartir de nuevo.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    leaving = false
+                    scope.launch {
+                        if (lists.unshare(p, me)) {
+                            notify("Quitada de tu lista")
+                            onBack()
+                        } else notify("No se pudo quitar. Revisá la conexión.")
+                    }
+                }) { Text("Quitar") }
+            },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text("Cancelar") } },
+        )
+    }
 }
 
-/** Copiar una playlist a otro grupo (solo el administrador). */
+/** Compartir una playlist: elegir con quién y si la puede modificar o solo escuchar. */
 @Composable
-private fun CopyToGroupDialog(p: Playlist, access: Access, onDismiss: () -> Unit, notify: (String) -> Unit) {
+private fun ShareDialog(p: Playlist, lists: SharedLists, onDismiss: () -> Unit, notify: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val groups = remember { GroupsState(access) }
+    var canEdit by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { groups.refresh() }
-    val others = groups.items.filter { it.id != Cloud.groupId }
+    val current = lists.byId(p.id) ?: p
+    val people = lists.users.values.filter { it.id != current.owner && it.id != Cloud.userId }
+        .filter { it.active || it.id in current.members }
+        .sortedBy { it.name.lowercase() }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Copiar «${p.name}» a…") },
+        title = { Text("Compartir «${current.name}»") },
         text = {
             Column {
-                if (others.isEmpty()) {
-                    Text(
-                        "No hay otros grupos. Se crean desde Invitaciones, al invitar a alguien.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Que la pueda modificar")
+                        Text(
+                            if (canEdit) "Puede agregar y quitar canciones" else "Solo la escucha (y se puede guardar una copia)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = canEdit, onCheckedChange = { canEdit = it })
                 }
-                others.forEach { g ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !busy) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                if (people.isEmpty()) {
+                    Text("No hay otras personas para compartir.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(people, key = { it.id }) { u ->
+                        val member = u.id in current.members
+                        val editor = u.id in current.editors
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !busy && (!member || editor != canEdit)) {
+                                    busy = true
+                                    scope.launch {
+                                        val ok = lists.share(current, u.id, canEdit)
+                                        busy = false
+                                        notify(
+                                            if (!ok) "No se pudo compartir. Revisá la conexión."
+                                            else if (member) "Ahora ${u.name} ${if (canEdit) "la puede modificar" else "solo la escucha"}"
+                                            else "Compartida con ${u.name}" + if (canEdit) " (la puede modificar)" else ""
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(u.name)
+                                if (member) Text(
+                                    if (editor) "La puede modificar" else "Solo escucha",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (member) IconButton(enabled = !busy, onClick = {
                                 busy = true
                                 scope.launch {
-                                    val ok = withContext(Dispatchers.IO) {
-                                        runCatching { Cloud.copyToGroup(p, g.id) }
-                                    }.isSuccess
+                                    val ok = lists.unshare(current, u.id)
                                     busy = false
-                                    if (ok) {
-                                        notify("«${p.name}» copiada a ${g.name}")
-                                        onDismiss()
-                                    } else notify("No se pudo copiar. Revisá la conexión.")
+                                    notify(if (ok) "Ya no la comparte ${u.name}" else "No se pudo cambiar. Revisá la conexión.")
                                 }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 14.dp),
-                    ) { Text(g.name) }
+                            }) { Icon(Icons.Default.Close, contentDescription = "Dejar de compartir con ${u.name}") }
+                        }
+                    }
                 }
                 if (busy) CircularProgressIndicator(Modifier.padding(8.dp))
-                Text(
-                    "Se crea una copia independiente: si después cambian una, la otra no se toca.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Listo") } },
     )
 }
 
-/** Elegir a qué playlist del grupo sumar una canción (o crear una nueva con ella). */
+/** Elegir a qué playlist sumar una canción (o crear una nueva con ella). */
 @Composable
 fun AddToPlaylistDialog(
     song: Song,
@@ -387,10 +552,9 @@ fun AddToPlaylistDialog(
     var busy by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
-    var author by remember { mutableStateOf(ui.prefs.author) }
-    val askAuthor = remember { ui.prefs.author.isBlank() }
+    val editable = lists.mine.filter { it.canEdit(Cloud.userId) }
 
-    LaunchedEffect(Unit) { if (!lists.loadedOnce) lists.refresh() }
+    LaunchedEffect(Unit) { if (!lists.loadedOnce) lists.refresh(admin = false) }
 
     fun addTo(p: Playlist) {
         busy = true
@@ -411,9 +575,8 @@ fun AddToPlaylistDialog(
 
     fun createWithSong() {
         busy = true
-        if (author.isNotBlank()) ui.prefs.author = author
         scope.launch {
-            val saved = lists.save(Playlist("", newName.trim(), author.trim(), 0, listOf(song)))
+            val saved = lists.save(Playlist("", newName.trim(), Cloud.userName, 0, listOf(song)))
             busy = false
             if (saved == null) notify("No se pudo crear la playlist. Revisá la conexión.")
             else {
@@ -444,16 +607,6 @@ fun AddToPlaylistDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (askAuthor) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = author,
-                            onValueChange = { author = it.take(40) },
-                            label = { Text("Tu nombre (para el grupo)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
                 } else {
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         item {
@@ -463,14 +616,14 @@ fun AddToPlaylistDialog(
                                 Text("Nueva playlist…")
                             }
                         }
-                        if (lists.loading && lists.items.isEmpty()) {
+                        if (lists.loading && !lists.loadedOnce) {
                             item {
                                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator()
                                 }
                             }
                         }
-                        items(lists.items, key = { it.id }) { p ->
+                        items(editable, key = { it.id }) { p ->
                             val already = p.songs.any { it.id == song.id }
                             Row(
                                 Modifier
@@ -482,7 +635,7 @@ fun AddToPlaylistDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        if (already) "Ya la tiene" else "${p.songs.size} canciones",
+                                        if (already) "Ya la tiene" else "${p.songs.size} canciones" + if (p.shared) " · 👥" else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -509,7 +662,7 @@ fun AddToPlaylistDialog(
     )
 }
 
-/** Diálogo para guardar la cola actual como playlist del grupo. */
+/** Diálogo para guardar la cola actual como playlist (nueva y privada, o actualizar la cargada). */
 @Composable
 fun SaveQueueDialog(
     ui: PlayerUi,
@@ -518,13 +671,12 @@ fun SaveQueueDialog(
     notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val loadedName = ui.loadedName
+    val loaded = ui.loadedId.takeIf { it.isNotBlank() }?.let { lists.byId(it) }
+    val loadedEditable = loaded != null && loaded.canEdit(Cloud.userId)
+    val loadedName = if (loadedEditable) ui.loadedName else ""
     var name by remember { mutableStateOf(loadedName) }
-    var author by remember { mutableStateOf(ui.prefs.author) }
-    val askAuthor = remember { ui.prefs.author.isBlank() }
     var saving by remember { mutableStateOf(false) }
-    val updating = loadedName.isNotBlank() && ui.loadedId.isNotBlank() &&
-        name.trim().equals(loadedName.trim(), ignoreCase = true)
+    val updating = loadedEditable && name.trim().equals(loadedName.trim(), ignoreCase = true)
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -538,23 +690,14 @@ fun SaveQueueDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (askAuthor) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = author,
-                        onValueChange = { author = it.take(40) },
-                        label = { Text("Tu nombre (para el grupo)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     when {
+                        updating && loaded?.shared == true ->
+                            "Se reemplaza «$loadedName» con la cola actual (sin las sugerencias de la radio). La ven todos con quienes está compartida."
                         updating -> "Se reemplaza «$loadedName» con la cola actual (sin las sugerencias de la radio)."
-                        loadedName.isNotBlank() -> "Con otro nombre se crea una playlist nueva. " +
-                            "Para actualizar «$loadedName», dejá ese nombre."
-                        else -> "La van a ver todos en la pestaña Playlists."
+                        loadedName.isNotBlank() -> "Con otro nombre se crea una playlist nueva. Para actualizar «$loadedName», dejá ese nombre."
+                        else -> "Solo la ves vos. Después la podés compartir con quien quieras."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -566,15 +709,9 @@ fun SaveQueueDialog(
                 enabled = name.isNotBlank() && !saving,
                 onClick = {
                     saving = true
-                    if (author.isNotBlank()) ui.prefs.author = author
                     val songs = ui.songsToSave()
-                    val playlist = Playlist(
-                        id = if (updating) ui.loadedId else "",
-                        name = name.trim(),
-                        author = if (updating) ui.prefs.loadedAuthor.ifBlank { author } else author.trim(),
-                        updated = 0,
-                        songs = songs,
-                    )
+                    val playlist = if (updating && loaded != null) loaded.copy(name = name.trim(), songs = songs)
+                    else Playlist("", name.trim(), Cloud.userName, 0, songs)
                     scope.launch {
                         val saved = lists.save(playlist)
                         saving = false

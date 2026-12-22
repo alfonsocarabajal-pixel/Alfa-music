@@ -11,7 +11,19 @@ data class Playlist(
     val author: String,
     val updated: Long,
     val songs: List<Song>,
-)
+    /** Usuario dueño (vacío en las de Alfa Music). */
+    val owner: String = "",
+    /** Quiénes la ven en su lista (incluye al dueño). */
+    val members: List<String> = emptyList(),
+    /** Quiénes la pueden modificar (incluye al dueño). */
+    val editors: List<String> = emptyList(),
+    /** Las de Alfa Music: las ven todos y no se modifican desde la app. */
+    val official: Boolean = false,
+) {
+    fun canEdit(user: String, admin: Boolean = false) = !official && (admin || user in editors || owner == user)
+    fun isOwner(user: String, admin: Boolean = false) = !official && (admin || owner == user)
+    val shared: Boolean get() = members.size > 1
+}
 
 /** Formato compacto para guardar canciones en el teléfono. */
 fun Song.toJson(): JSONObject = JSONObject()

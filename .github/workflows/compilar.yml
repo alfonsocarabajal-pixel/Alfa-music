@@ -127,6 +127,29 @@ jobs:
           mv app/build/outputs/apk/release/app-release.apk AlfaMusic.apk
           rm -f "$RUNNER_TEMP/alfa.jks"
 
+      - name: Verificar playlists por persona (solo avisa si faltan las reglas en Firebase)
+        if: env.FS_PROJECT != ''
+        continue-on-error: true
+        run: |
+          ROOT="projects/$FS_PROJECT/databases/(default)/documents"
+          GP="$ROOT/grupos/$FS_GROUP"
+          API="https://firestore.googleapis.com/v1"
+          warn() { echo "::warning::Playlists por persona: $1. ¿Pegaste las reglas nuevas en Firebase?"; exit 1; }
+          DOC="$GP/listas/zz-prueba-compilacion"
+          BODY='{"fields":{"nombre":{"stringValue":"prueba"},"duenio":{"stringValue":"zz-ci"},"participantes":{"arrayValue":{"values":[{"stringValue":"zz-ci"}]}},"editores":{"arrayValue":{"values":[{"stringValue":"zz-ci"}]}}}}'
+          C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$API/$DOC" -H 'Content-Type: application/json' -d "$BODY")
+          [ "$C" = "200" ] || warn "no se pudo escribir una playlist ($C)"
+          Q='{"structuredQuery":{"from":[{"collectionId":"listas"}],"where":{"fieldFilter":{"field":{"fieldPath":"participantes"},"op":"ARRAY_CONTAINS","value":{"stringValue":"zz-ci"}}}}}'
+          R=$(curl -s -X POST "$API/$GP:runQuery" -H 'Content-Type: application/json' -d "$Q")
+          echo "$R" | grep -q zz-prueba-compilacion || warn "no se pudo buscar las playlists de una persona"
+          for COL in usuarios cuentas oficiales; do
+            C=$(curl -s -o /dev/null -w '%{http_code}' "$API/$GP/$COL?pageSize=1")
+            [ "$C" = "200" ] || warn "no se pudo leer $COL ($C)"
+          done
+          C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$API/$DOC")
+          [ "$C" = "200" ] || warn "no se pudo borrar ($C)"
+          echo "::notice::Playlists por persona: OK"
+
       - name: Verificar registro de errores (solo avisa si falta la regla en Firebase)
         if: env.FS_PROJECT != ''
         continue-on-error: true

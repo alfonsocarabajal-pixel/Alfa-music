@@ -135,13 +135,10 @@ def main():
     path = [a for a in sys.argv[1:] if not a.startswith("--")][0]
     name, items = read_list(path)
     doc_id = re.sub(r"[^a-z0-9]+", "-", norm(name)).strip("-") or "lista"
-    groups = all_groups()
+    # Desde la mudanza (dic/2026) las listas importadas son «De Alfa Music»: una sola copia que ven todos.
     if only_missing:
-        groups = {g for g in groups if not exists(f"{API}{collection(g)}/{doc_id}")}
-        if not groups:
-            print(f"'{name}': ya está en todos los grupos")
-            return
-        print(f"'{name}': falta en {len(groups)} grupo(s)")
+        print("Ya no hay grupos: no hace falta sincronizar")
+        return
     print(f"Lista '{name}': {len(items)} temas sin repetir")
 
     songs, missing = [], []
@@ -170,15 +167,15 @@ def main():
         "actualizada": {"integerValue": str(int(time.time() * 1000))},
         "canciones": {"arrayValue": {"values": songs}},
     }
-    if "--prueba" in sys.argv:
-        groups = set()  # prueba: busca pero no guarda nada
-    for g in sorted(groups):
-        coll = collection(g)
-        http("POST", f"{API}{ROOT}:commit", {"writes": [{"update": {"name": f"{coll}/{doc_id}", "fields": fields}}]})
-        print(f"Playlist '{name}' guardada en el grupo {g}")
+    saved = "--prueba" not in sys.argv  # prueba: busca pero no guarda nada
+    if saved:
+        http("POST", f"{API}{ROOT}:commit",
+             {"writes": [{"update": {"name": f"{GROUP_PATH}/oficiales/{doc_id}", "fields": fields}}]})
+        print(f"Playlist '{name}' guardada en «De Alfa Music»")
 
     summary = (f"'{name}': {len(songs)} de {len(items)} temas encontrados "
-               f"({STATS['music']} de YouTube Music, {STATS['youtube']} de YouTube), en {len(groups)} grupos.")
+               f"({STATS['music']} de YouTube Music, {STATS['youtube']} de YouTube)"
+               + (", en «De Alfa Music»." if saved else " (prueba, sin guardar)."))
     if missing:
         summary += " No encontrados: " + " | ".join(missing)
     print("::notice::" + summary)
