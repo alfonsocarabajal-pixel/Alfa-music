@@ -9,7 +9,7 @@ plugins {
 // La compilación automática pasa la versión más reciente del extractor.
 // Si no se pasa nada, se usa esta.
 val npeVersion = (project.findProperty("npeVersion") as String?)
-    ?.takeIf { it.isNotBlank() && it != "null" } ?: "v0.24.8"
+    ?.takeIf { it.isNotBlank() && it != "null" } ?: "v0.27.2"
 
 android {
     namespace = "uy.eco.musica"
