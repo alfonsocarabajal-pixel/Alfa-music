@@ -1,0 +1,278 @@
+package uy.eco.musica
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Cómo se ve la app (se elige en Preferencias, la ruedita al lado de las pestañas). */
+enum class ThemeMode(val title: String, val description: String) {
+    NORMAL("Normal", "Violeta oscuro, y se tiñe con los colores de lo que suena"),
+    OSCURO("Oscuro", "Tonos de negro y letras blancas"),
+    CLARO("Claro", "Claro, en lavanda suave (sin blanco puro)"),
+}
+
+/** Estado visual compartido: el modo elegido y el color de la carátula que suena. */
+object Look {
+    var mode by mutableStateOf(ThemeMode.NORMAL)
+    /** Color principal de la carátula que suena (null = nada o sin color claro). */
+    var songColor by mutableStateOf<Color?>(null)
+    /** Karaoke a pantalla completa. */
+    var karaokeFull by mutableStateOf(false)
+
+    private fun sp(c: Context) = c.applicationContext.getSharedPreferences("alfa", Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        mode = runCatching { ThemeMode.valueOf(sp(context).getString("tema", null) ?: "NORMAL") }.getOrDefault(ThemeMode.NORMAL)
+    }
+
+    fun save(context: Context, m: ThemeMode) {
+        mode = m
+        sp(context).edit().putString("tema", m.name).apply()
+    }
+
+    val isDark: Boolean get() = mode != ThemeMode.CLARO
+
+    /**
+     * El color que mejor representa una carátula: el tono más «vivo» (saturado y luminoso)
+     * entre los que más aparecen. Devuelve null si es casi gris.
+     */
+    fun dominant(bmp: Bitmap): Color? {
+        val small = Bitmap.createScaledBitmap(bmp, 24, 24, true)
+        val weight = FloatArray(12)
+        val sumR = FloatArray(12); val sumG = FloatArray(12); val sumB = FloatArray(12)
+        val hsv = FloatArray(3)
+        for (y in 0 until 24) for (x in 0 until 24) {
+            val p = small.getPixel(x, y)
+            android.graphics.Color.colorToHSV(p, hsv)
+            val w = hsv[1] * hsv[2] * hsv[2]
+            if (w < 0.05f) continue
+            val bin = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+            weight[bin] += w
+            sumR[bin] += android.graphics.Color.red(p) * w
+            sumG[bin] += android.graphics.Color.green(p) * w
+            sumB[bin] += android.graphics.Color.blue(p) * w
+        }
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return null
+        if (weight[best] < 8f) return null
+        val c = android.graphics.Color.rgb(
+            (sumR[best] / weight[best]).toInt(), (sumG[best] / weight[best]).toInt(), (sumB[best] / weight[best]).toInt(),
+        )
+        android.graphics.Color.colorToHSV(c, hsv)
+        // Vivo y claro, para que sirva de color principal sobre fondo oscuro.
+        hsv[1] = hsv[1].coerceIn(0.45f, 0.75f)
+        hsv[2] = 0.92f
+        return Color(android.graphics.Color.HSVToColor(hsv))
+    }
+}
+
+private val Violet = Color(0xFFB79CFF)
+private val BgNormal = Color(0xFF141022)
+
+private fun normalScheme(song: Color?): ColorScheme {
+    val accent = song ?: Violet
+    // Las superficies toman un toque del color de lo que suena.
+    fun tint(base: Color, amount: Float) = if (song == null) base else lerp(base, song, amount)
+    return darkColorScheme(
+        primary = accent,
+        onPrimary = Color(0xFF1A1230),
+        primaryContainer = tint(Color(0xFF3A2F66), 0.25f),
+        onPrimaryContainer = Color.White,
+        secondary = lerp(accent, Color.White, 0.3f),
+        secondaryContainer = tint(Color(0xFF2E2650), 0.18f),
+        onSecondaryContainer = Color.White,
+        tertiary = Color(0xFFFFB4A8),
+        background = tint(BgNormal, 0.08f),
+        onBackground = Color(0xFFF1EDFA),
+        surface = tint(BgNormal, 0.08f),
+        onSurface = Color(0xFFF1EDFA),
+        surfaceVariant = tint(Color(0xFF2A2342), 0.12f),
+        onSurfaceVariant = Color(0xFFC3BADB),
+        surfaceContainerLowest = tint(Color(0xFF0F0B1A), 0.06f),
+        surfaceContainerLow = tint(Color(0xFF1A1530), 0.08f),
+        surfaceContainer = tint(Color(0xFF1F1A36), 0.10f),
+        surfaceContainerHigh = tint(Color(0xFF26203F), 0.12f),
+        surfaceContainerHighest = tint(Color(0xFF2E2749), 0.14f),
+        outline = Color(0xFF6E6588),
+        outlineVariant = Color(0xFF3A3352),
+    )
+}
+
+private val darkBlack = darkColorScheme(
+    primary = Color(0xFFE6E6E6),
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF2A2A2A),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFFBDBDBD),
+    secondaryContainer = Color(0xFF1E1E1E),
+    onSecondaryContainer = Color.White,
+    tertiary = Color(0xFFFFB4A8),
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1C),
+    onSurfaceVariant = Color(0xFFB0B0B0),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0E0E0E),
+    surfaceContainer = Color(0xFF141414),
+    surfaceContainerHigh = Color(0xFF1B1B1B),
+    surfaceContainerHighest = Color(0xFF232323),
+    outline = Color(0xFF5E5E5E),
+    outlineVariant = Color(0xFF2E2E2E),
+)
+
+private val lightLavender = lightColorScheme(
+    primary = Color(0xFF5B3FD1),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE2D9FB),
+    onPrimaryContainer = Color(0xFF1F1B2E),
+    secondary = Color(0xFF6B5FA0),
+    secondaryContainer = Color(0xFFE6DEF8),
+    onSecondaryContainer = Color(0xFF1F1B2E),
+    tertiary = Color(0xFFA0405A),
+    background = Color(0xFFF3EFFA),
+    onBackground = Color(0xFF1F1B2E),
+    surface = Color(0xFFF3EFFA),
+    onSurface = Color(0xFF1F1B2E),
+    surfaceVariant = Color(0xFFE6E0F2),
+    onSurfaceVariant = Color(0xFF5A5470),
+    surfaceContainerLowest = Color(0xFFFBF9FE),
+    surfaceContainerLow = Color(0xFFF6F2FC),
+    surfaceContainer = Color(0xFFEFEAF8),
+    surfaceContainerHigh = Color(0xFFE9E3F5),
+    surfaceContainerHighest = Color(0xFFE3DCF2),
+    outline = Color(0xFF8C84A6),
+    outlineVariant = Color(0xFFCFC7E3),
+)
+
+@Composable
+fun EcoTheme(content: @Composable () -> Unit) {
+    val target = when (Look.mode) {
+        ThemeMode.NORMAL -> normalScheme(Look.songColor)
+        ThemeMode.OSCURO -> darkBlack
+        ThemeMode.CLARO -> lightLavender
+    }
+    // Los cambios de color (otro tema, otra carátula) se hacen de a poco.
+    @Composable fun a(c: Color) = animateColorAsState(c, tween(700), label = "color").value
+    val scheme = target.copy(
+        primary = a(target.primary),
+        primaryContainer = a(target.primaryContainer),
+        secondaryContainer = a(target.secondaryContainer),
+        background = a(target.background),
+        surface = a(target.surface),
+        surfaceVariant = a(target.surfaceVariant),
+        surfaceContainerLow = a(target.surfaceContainerLow),
+        surfaceContainer = a(target.surfaceContainer),
+        surfaceContainerHigh = a(target.surfaceContainerHigh),
+        surfaceContainerHighest = a(target.surfaceContainerHighest),
+    )
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/** El fondo de la app: en modo Normal, un brillo arriba con el color de lo que suena. */
+@Composable
+fun AppBackground(content: @Composable BoxScope.() -> Unit) {
+    val bg = MaterialTheme.colorScheme.background
+    val glow by animateColorAsState(
+        if (Look.mode == ThemeMode.NORMAL) (Look.songColor ?: Violet).copy(alpha = 0.22f) else Color.Transparent,
+        tween(900), label = "brillo",
+    )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(bg)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to glow, 0.45f to Color.Transparent)),
+        content = content,
+    )
+}
+
+/** La carátula muy difuminada y oscurecida, de fondo (karaoke, sonando ahora). */
+@Composable
+fun BlurredArt(url: String?, modifier: Modifier = Modifier, dim: Float = 0.55f) {
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url) {
+        value = url?.let { u -> withContext(Dispatchers.IO) { runCatching { Images.load(u, 96) }.getOrNull() } }
+    }
+    Box(modifier.background(Color(0xFF0F0B1A))) {
+        image?.let { img ->
+            // Android 12 o más difumina de verdad; antes, se agranda una versión chiquita (queda suave igual).
+            val tiny = androidx.compose.runtime.remember(img) {
+                if (Build.VERSION.SDK_INT >= 31) img
+                else Bitmap.createScaledBitmap(img.asAndroidBitmap(), 10, 10, true).asImageBitmap()
+            }
+            Image(
+                tiny, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(40.dp) else Modifier),
+            )
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+    }
+}
+
+/** Preferencias: por ahora, cómo se ve la app. */
+@Composable
+fun PreferencesDialog(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Preferencias") },
+        text = {
+            Column {
+                Text("Cómo se ve la app", style = MaterialTheme.typography.titleSmall)
+                ThemeMode.entries.forEach { m ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { Look.save(context, m) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = Look.mode == m, onClick = { Look.save(context, m) })
+                        Column(Modifier.padding(start = 4.dp)) {
+                            Text(m.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } },
+    )
+}

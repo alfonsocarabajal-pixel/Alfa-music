@@ -40,6 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -71,7 +76,9 @@ fun KaraokeScreen(ui: PlayerUi) {
     LaunchedEffect(current?.mediaId) { if (playingKaraoke) searching = false }
 
     if (playingKaraoke && !searching && current != null) {
-        LyricsView(ui, onSearch = { searching = true })
+        // A pantalla completa se dibuja encima de todo (ver KaraokeFullScreen).
+        if (Look.karaokeFull) Box(Modifier.fillMaxSize())
+        else LyricsView(ui, onSearch = { searching = true })
     } else {
         KaraokeSearch(ui, onBackToLyrics = if (playingKaraoke) ({ searching = false }) else null)
     }
@@ -193,7 +200,7 @@ private fun KaraokeSearch(ui: PlayerUi, onBackToLyrics: (() -> Unit)?) {
 
 /** Letra grande, con la línea actual resaltada y desplazamiento automático. */
 @Composable
-private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
+internal fun LyricsView(ui: PlayerUi, onSearch: () -> Unit, full: Boolean = false) {
     val item = ui.current ?: return
     val song = remember(item.mediaId) { item.toSong() }
     var match by remember(item.mediaId) { mutableStateOf<LyricsMatch?>(null) }
@@ -304,7 +311,11 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
         if (current >= 0) listState.animateScrollToItem((current - 2).coerceAtLeast(0))
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // Siempre sobre la carátula difuminada: el texto va en blanco.
+    val dim = Color.White.copy(alpha = 0.7f)
+    Box(Modifier.fillMaxSize()) {
+    BlurredArt(song.thumb, Modifier.fillMaxSize(), dim = 0.6f)
+    Column(Modifier.fillMaxSize().then(if (full) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -314,9 +325,17 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
             Text(
                 song.title,
                 style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(onClick = { Look.karaokeFull = !full }) {
+                Icon(
+                    if (full) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                    contentDescription = if (full) "Salir de pantalla completa" else "Pantalla completa",
+                    tint = Color.White,
+                )
+            }
             TextButton(onClick = onSearch) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Text(" Buscar otra")
@@ -327,7 +346,7 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
             null -> Text(
                 "Sincronizando la letra con esta versión…",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = dim,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
@@ -348,7 +367,7 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
             false -> Text(
                 "Esta versión no coincide con la letra: se muestra sin seguimiento.",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = dim,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -374,8 +393,8 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = when {
                                 active -> MaterialTheme.colorScheme.primary
-                                synced == true && i < current -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                else -> MaterialTheme.colorScheme.onSurface
+                                synced == true && i < current -> Color.White.copy(alpha = 0.4f)
+                                else -> Color.White
                             },
                             textAlign = TextAlign.Center,
                             modifier = Modifier
@@ -387,4 +406,12 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
             }
         }
     }
+    }
+}
+
+/** El karaoke a pantalla completa: solo la letra sobre la carátula difuminada. */
+@Composable
+fun KaraokeFullScreen(ui: PlayerUi) {
+    androidx.activity.compose.BackHandler { Look.karaokeFull = false }
+    LyricsView(ui, onSearch = { Look.karaokeFull = false }, full = true)
 }

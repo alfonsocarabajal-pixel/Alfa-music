@@ -146,8 +146,8 @@ object WidgetLook {
     /** Las esquinas solo hace falta redondearlas a mano en Android 11 o anterior (después lo hace el sistema). */
     private val roundCorners get() = Build.VERSION.SDK_INT < 31
 
-    fun themeBitmap(context: Context, theme: Theme, w: Int, h: Int): Bitmap =
-        cache.getOrPut("${theme.key}-${LocalDate.now()}-$w-$h") {
+    fun themeBitmap(context: Context, theme: Theme, w: Int, h: Int, rounded: Boolean = true): Bitmap =
+        cache.getOrPut("${theme.key}-${LocalDate.now()}-$w-$h-$rounded") {
             if (cache.size > 12) cache.clear()
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp)
@@ -160,7 +160,7 @@ object WidgetLook {
             drawMotif(context, cv, theme.motif, theme.accents, w, h, rnd)
             theme.extraMotif?.let { drawMotif(context, cv, it, theme.accents, w, h, rnd) }
             scrim(cv, w, h, 0.18f)
-            finish(bmp)
+            if (rounded) finish(bmp) else bmp
         }
 
     /** La carátula difuminada (se agranda una versión chiquita: queda suave, como la pantalla bloqueada). */

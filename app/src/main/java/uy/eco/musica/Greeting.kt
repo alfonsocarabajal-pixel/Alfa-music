@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -207,23 +209,30 @@ fun GreetingBanner(name: String) {
     val g = greeting ?: return
     AnimatedVisibility(visible = visible, exit = fadeOut() + shrinkVertically()) {
         if (g.special) SpecialBanner(g) { visible = false }
-        else Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier
+        // Con el fondo del día (el mismo del widget: fecha especial, o estación y hora).
+        else Box(
+            Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 .clickable { visible = false },
         ) {
+            val bg = remember { runCatching { WidgetLook.themeBitmap(context, WidgetLook.current(context), 720, 180, rounded = false).asImageBitmap() }.getOrNull() }
+            if (bg != null) androidx.compose.foundation.Image(
+                bg, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            ) else Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.secondaryContainer))
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(
                     g.title,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = Color.White,
                 )
                 Text(
                     g.line,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = Color.White.copy(alpha = 0.9f),
                 )
             }
         }

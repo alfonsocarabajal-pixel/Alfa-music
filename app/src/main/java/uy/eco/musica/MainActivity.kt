@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.load(this)
         enableEdgeToEdge()
 
         // Android 13+: permiso para mostrar los controles en la notificación.
@@ -48,6 +49,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            // La barra de arriba del teléfono, con íconos claros u oscuros según el modo elegido.
+            LaunchedEffect(Look.mode) {
+                val t = android.graphics.Color.TRANSPARENT
+                val style = if (Look.isDark) androidx.activity.SystemBarStyle.dark(t) else androidx.activity.SystemBarStyle.light(t, t)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             EcoTheme {
                 var unlocked by remember { mutableStateOf(access.activated) }
                 var notice by remember { mutableStateOf<String?>(null) }

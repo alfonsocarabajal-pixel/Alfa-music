@@ -168,8 +168,13 @@ object Widget {
             v.setTextViewText(R.id.w_subtitle, theme.label?.let { "$it · elegí qué escuchar" } ?: "Elegí qué escuchar")
         }
         val bitmap = if (active && hasQueue) art?.let { artwork(context, it) } else null
-        if (bitmap != null) {
-            v.setImageViewBitmap(R.id.w_art, bitmap)
+        if (bitmap != null && isStation) {
+            // Logo de radio: cuadrado con esquinas redondeadas (fondo blanco por si es transparente).
+            v.setImageViewBitmap(R.id.w_art, rounded(bitmap, whiteBehind = true))
+            v.setInt(R.id.w_art, "setBackgroundResource", android.R.color.transparent)
+            v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
+        } else if (bitmap != null) {
+            v.setImageViewBitmap(R.id.w_art, rounded(bitmap))
             v.setInt(R.id.w_art, "setBackgroundResource", R.drawable.widget_art_bg)
             v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
         } else {
@@ -227,6 +232,20 @@ object Widget {
             if (!active) openApp else if (station != null) service(context, RADIO, 32) else open(context, Nav.RADIOS, 15),
         )
         return v
+    }
+
+    /** Cuadrado con esquinas redondeadas (todos los íconos del widget, sin vértices rectos). */
+    private fun rounded(src: Bitmap, whiteBehind: Boolean = false): Bitmap {
+        val side = minOf(src.width, src.height)
+        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(out)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val r = side * 0.14f // la misma proporción que las miniaturas de la app
+        p.color = if (whiteBehind) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        cv.drawRoundRect(android.graphics.RectF(0f, 0f, side.toFloat(), side.toFloat()), r, r, p)
+        p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
+        cv.drawBitmap(src, ((side - src.width) / 2).toFloat(), ((side - src.height) / 2).toFloat(), p)
+        return out
     }
 
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

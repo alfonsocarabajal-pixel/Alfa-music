@@ -1,5 +1,10 @@
 package uy.eco.musica
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -94,19 +99,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 @Composable
-fun EcoTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
-}
-
-@Composable
 fun EcoScreen(ui: PlayerUi, access: Access) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -128,6 +120,16 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var lastSearched by rememberSaveable { mutableStateOf("") }
     val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    var showPrefs by remember { mutableStateOf(false) }
+
+    // El color de la carátula que suena (para teñir la app en modo Normal).
+    val currentThumb = ui.current?.let { remember(it.mediaId) { it.toSong().thumb } }
+    LaunchedEffect(currentThumb) {
+        Look.songColor = currentThumb?.let { url ->
+            withContext(Dispatchers.IO) { runCatching { Images.load(url)?.let { Look.dominant(it.asAndroidBitmap()) } }.getOrNull() }
+        }
+    }
 
     // Al abrir la app con una cola guardada, se muestra directamente.
     LaunchedEffect(ui.queue.isNotEmpty()) {
@@ -196,94 +198,30 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     BackHandler(enabled = showQueue) { showQueue = false }
     BackHandler(enabled = !showQueue && tab == 1 && openPlaylist != null) { openPlaylist = null }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            Surface(tonalElevation = 2.dp) {
-              Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .onFocusChanged { focused = it.isFocused },
-                    placeholder = { Text("Canciones o artistas") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = ""; lastSearched = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Borrar")
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { search() }),
-                )
-                // 0 = Buscar, 1 = Playlists, 4 = Radios, 2 = Invitaciones (solo admin), 3 = Karaoke (con permiso)
-                val tabs = buildList {
-                    add(0 to "Buscar")
-                    add(1 to "Playlists")
-                    add(4 to "Radios")
-                    add(3 to "Karaoke")
-                    if (access.isAdmin) add(2 to "Invitaciones")
-                }
-                val selected = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
-                val tabContent: @Composable () -> Unit = {
-                    tabs.forEach { (id, label) ->
-                        Tab(
-                            selected = !showQueue && tab == id,
-                            onClick = {
-                                if (id == 1 && tab == 1 && !showQueue) openPlaylist = null
-                                tab = id
-                                showQueue = false
-                            },
-                            text = { Text(label, maxLines = 1) },
-                        )
-                    }
-                }
-                // Con muchas pestañas, se deslizan para que no se corten.
-                if (tabs.size > 4) ScrollableTabRow(selectedTabIndex = selected, edgePadding = 8.dp) { tabContent() }
-                else TabRow(selectedTabIndex = selected) { tabContent() }
-                UpdateBanner()
-                GreetingBanner(access.displayName)
-              }
-            }
-        },
-        bottomBar = {
-            if (ui.current != null) {
-                MiniPlayer(ui, queueOpen = showQueue, onQueue = { showQueue = !showQueue })
-            }
-        },
-    ) { padding ->
-        Box(
-            Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
+    // Las pestañas, en el orden en que se ven (también para deslizar el dedo entre ellas).
+    // 0 = Buscar, 1 = Playlists, 4 = Radios, 3 = Karaoke, 2 = Invitaciones (solo admin)
+    val tabs = buildList {
+        add(0 to "Buscar")
+        add(1 to "Playlists")
+        add(4 to "Radios")
+        add(3 to "Karaoke")
+        if (access.isAdmin) add(2 to "Invitaciones")
+    }
+    val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)) { tabs.size }
+    // Tocar una pestaña (o abrirla desde el widget) mueve las páginas; deslizar cambia la pestaña.
+    LaunchedEffect(tab) {
+        val i = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
+        if (pager.currentPage != i) pager.animateScrollToPage(i)
+    }
+    LaunchedEffect(pager.settledPage) {
+        tabs.getOrNull(pager.settledPage)?.first?.let { if (it != tab) tab = it }
+    }
+
+    // La pestaña Buscar.
+    @Composable
+    fun SearchResults() {
+        Box(Modifier.fillMaxSize()) {
             when {
-                focused && suggestions.isNotEmpty() -> SuggestionList(
-                    options = suggestions,
-                    onPick = { search(it) },
-                )
-                showQueue -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd)
-                tab == 2 && access.isAdmin -> InvitesScreen(access, notify)
-                tab == 3 && access.showKaraoke -> KaraokeScreen(ui)
-                tab == 4 -> RadiosScreen(ui)
-                tab == 1 -> {
-                    val id = openPlaylist
-                    if (id == null) PlaylistsList(
-                        lists,
-                        current = ui.loadedId,
-                        access = access,
-                        onOpen = { openPlaylist = it },
-                        notify = notify,
-                    )
-                    else PlaylistDetail(id, lists, ui, access, onBack = { openPlaylist = null }, notify = notify)
-                }
                 loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 results.isEmpty() -> Text(
                     message.orEmpty(),
@@ -319,6 +257,116 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         }
     }
 
+    AppBackground {
+    Scaffold(
+        containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            Surface(color = Color.Transparent) {
+              Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .onFocusChanged { focused = it.isFocused },
+                    placeholder = { Text("Canciones o artistas") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = ""; lastSearched = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Borrar")
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
+                )
+                val selected = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
+                val tabContent: @Composable () -> Unit = {
+                    tabs.forEach { (id, label) ->
+                        Tab(
+                            selected = !showQueue && tab == id,
+                            onClick = {
+                                if (id == 1 && tab == 1 && !showQueue) openPlaylist = null
+                                tab = id
+                                showQueue = false
+                            },
+                            text = { Text(label, maxLines = 1) },
+                        )
+                    }
+                }
+                // A la derecha de las pestañas, la ruedita de Preferencias.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        // Con muchas pestañas, se deslizan para que no se corten.
+                        if (tabs.size > 4) ScrollableTabRow(
+                            selectedTabIndex = selected, edgePadding = 8.dp,
+                            containerColor = Color.Transparent, divider = {},
+                        ) { tabContent() }
+                        else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, divider = {}) { tabContent() }
+                    }
+                    IconButton(onClick = { showPrefs = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Preferencias")
+                    }
+                }
+                UpdateBanner()
+                GreetingBanner(access.displayName)
+              }
+            }
+        },
+        bottomBar = {
+            if (ui.current != null) {
+                MiniPlayer(ui, queueOpen = showQueue, onQueue = { showQueue = !showQueue }, onOpen = { nowPlaying = true })
+            }
+        },
+    ) { padding ->
+        Box(
+            Modifier
+                .padding(padding)
+                .fillMaxSize()
+        ) {
+            when {
+                focused && suggestions.isNotEmpty() -> SuggestionList(
+                    options = suggestions,
+                    onPick = { search(it) },
+                )
+                showQueue -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd)
+                else -> HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { tabs[it].first }) { page ->
+                    Box(Modifier.fillMaxSize()) {
+                        when (tabs[page].first) {
+                            2 -> InvitesScreen(access, notify)
+                            3 -> KaraokeScreen(ui)
+                            4 -> RadiosScreen(ui)
+                            1 -> {
+                                val id = openPlaylist
+                                if (id == null) PlaylistsList(
+                                    lists,
+                                    current = ui.loadedId,
+                                    access = access,
+                                    onOpen = { openPlaylist = it },
+                                    notify = notify,
+                                )
+                                else PlaylistDetail(id, lists, ui, access, onBack = { openPlaylist = null }, notify = notify)
+                            }
+                            else -> SearchResults()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Pantallas grandes, encima de todo.
+    if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; showQueue = true })
+    if (Look.karaokeFull && ui.current?.karaokeQuery != null) KaraokeFullScreen(ui)
+    } // AppBackground
+
+    if (showPrefs) PreferencesDialog(onDismiss = { showPrefs = false })
     if (showSave) {
         SaveQueueDialog(ui, lists, onDismiss = { showSave = false }, notify = notify)
     }
@@ -481,7 +529,7 @@ internal fun SongRow(
 }
 
 @Composable
-private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit) {
+private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit, onOpen: () -> Unit) {
     val item = ui.current ?: return
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -495,7 +543,7 @@ private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit) {
         }
     }
 
-    Surface(tonalElevation = 3.dp) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.navigationBarsPadding()) {
             LinearProgressIndicator(
                 progress = { progress },
@@ -504,7 +552,9 @@ private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit) {
                     .height(2.dp),
             )
             Row(
-                Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                Modifier
+                    .clickable(onClick = onOpen) // tocar el reproductor abre «sonando ahora»
+                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // La miniatura chica (la misma de la lista, ya cargada), no la carátula grande.
@@ -640,19 +690,21 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
 }
 
 /** Cargador de imágenes mínimo, sin librerías: descarga, achica y guarda en memoria. */
-private object Images {
+internal object Images {
     private val cache = LruCache<String, ImageBitmap>(200)
 
-    fun cached(url: String): ImageBitmap? = cache.get(url)
+    fun cached(url: String, max: Int = 256): ImageBitmap? = cache.get(key(url, max))
 
-    fun load(url: String): ImageBitmap? {
-        cache.get(url)?.let { return it }
+    private fun key(url: String, max: Int) = if (max == 256) url else "$max|$url"
+
+    /** Baja una imagen achicada a [max] px como mucho (y la guarda en memoria). */
+    fun load(url: String, max: Int = 256): ImageBitmap? {
+        cache.get(key(url, max))?.let { return it }
         val conn = URL(url).openConnection() as HttpURLConnection
         return try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 10_000
             val raw = conn.inputStream.use { BitmapFactory.decodeStream(it) } ?: return null
-            val max = 256
             val scaled = if (raw.width > max || raw.height > max) {
                 val ratio = max.toFloat() / maxOf(raw.width, raw.height)
                 Bitmap.createScaledBitmap(
@@ -660,7 +712,7 @@ private object Images {
                     (raw.height * ratio).toInt().coerceAtLeast(1), true
                 )
             } else raw
-            scaled.asImageBitmap().also { cache.put(url, it) }
+            scaled.asImageBitmap().also { cache.put(key(url, max), it) }
         } finally {
             conn.disconnect()
         }
