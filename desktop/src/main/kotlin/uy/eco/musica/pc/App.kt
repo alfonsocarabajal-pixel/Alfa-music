@@ -520,12 +520,12 @@ fun PrefsDialog(onDismiss: () -> Unit) {
                         Text("Skin retro", style = MaterialTheme.typography.bodyLarge)
                         Text("Como los reproductores de compu de los 90", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(Look.retro, { Look.setRetro(it) })
+                    Switch(Look.retro, { Look.chooseRetro(it) })
                 }
                 Text("Cómo se ve la app", style = MaterialTheme.typography.titleSmall)
                 ThemeMode.entries.forEach { m ->
-                    Row(Modifier.fillMaxWidth().clickable { Look.setMode(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(Look.mode == m, { Look.setMode(m) })
+                    Row(Modifier.fillMaxWidth().clickable { Look.chooseMode(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(Look.mode == m, { Look.chooseMode(m) })
                         Column(Modifier.padding(start = 4.dp)) {
                             Text(m.title, style = MaterialTheme.typography.bodyLarge)
                             Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -537,7 +537,7 @@ fun PrefsDialog(onDismiss: () -> Unit) {
                             Box(
                                 Modifier.size(32.dp).clip(CircleShape).background(p.bg)
                                     .border(if (chosen) 3.dp else 1.dp, if (chosen) p.primary else p.high, CircleShape)
-                                    .clickable { Look.setPalette(p) },
+                                    .clickable { Look.choosePalette(p) },
                                 contentAlignment = Alignment.Center,
                             ) { Box(Modifier.size(12.dp).clip(CircleShape).background(p.primary)) }
                         }

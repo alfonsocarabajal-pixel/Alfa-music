@@ -60,9 +60,9 @@ object Look {
         private set
     var songColor by mutableStateOf<Color?>(null)
 
-    fun setMode(m: ThemeMode) { mode = m; Store.put("tema", m.name) }
-    fun setPalette(p: Palette) { palette = p; Store.put("paleta", p.name) }
-    fun setRetro(on: Boolean) { retro = on; Store.put("retro", if (on) "1" else "0") }
+    fun chooseMode(m: ThemeMode) { mode = m; Store.put("tema", m.name) }
+    fun choosePalette(p: Palette) { palette = p; Store.put("paleta", p.name) }
+    fun chooseRetro(on: Boolean) { retro = on; Store.put("retro", if (on) "1" else "0") }
 
     /** El color más vivo de una carátula (o null si es casi gris). */
     fun dominant(img: ImageBitmap): Color? {
