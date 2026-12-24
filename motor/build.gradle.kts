@@ -77,9 +77,9 @@ val motorDex by tasks.registering {
             .maxByOrNull { it.name.removePrefix("android-").toIntOrNull() ?: 0 }
             ?.let { File(it, "android.jar") } ?: error("No se encontró android.jar en $sdk")
         val out = outDir.get().asFile.apply { deleteRecursively(); mkdirs() }
-        val r8Jar = r8Tool.singleFile
+        val r8Jar = r8Tool.files.first { it.name.startsWith("r8") }
         val config = File(out, "desugar.json")
-        zipTree(desugarConfig.singleFile).matching { include("META-INF/desugar/d8/desugar.json") }
+        zipTree(desugarConfig.files.first { it.name.contains("configuration") }).matching { include("META-INF/desugar/d8/desugar.json") }
             .singleFile.copyTo(config, overwrite = true)
         val keepDesugar = File(out, "desugar-keep.pro")
         val r8Out = File(out, "r8").apply { mkdirs() }
@@ -106,7 +106,7 @@ val motorDex by tasks.registering {
             "--desugared-lib", config.absolutePath,
             "--pg-conf", keepDesugar.absolutePath,
             "--output", l8Out.absolutePath,
-            desugarLib.singleFile.absolutePath,
+            *desugarLib.files.map { it.absolutePath }.toTypedArray(),
         )
         // Un solo archivo con todos los .dex (classes.dex, classes2.dex, …).
         val dexes = (r8Out.listFiles().orEmpty().filter { it.name.endsWith(".dex") }.sortedBy { it.name } +
