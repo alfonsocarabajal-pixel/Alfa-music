@@ -8,3 +8,4 @@
 -keep class org.jsoup.** { *; }
 -dontobfuscate
 -dontwarn **
+# instalador 17:53:39
