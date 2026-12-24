@@ -94,6 +94,7 @@ dependencies {
 
     // Contrato con el «motor» (el extractor de YouTube va aparte y se actualiza solo).
     implementation(project(":motor-api"))
+    implementation(project(":karaoke"))
 
     // Reproductor y sesión multimedia (notificación, pantalla bloqueada, auriculares)
     val media3 = "1.6.1"

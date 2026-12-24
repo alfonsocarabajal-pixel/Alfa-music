@@ -1,0 +1,54 @@
+name: Probar karaoke con canciones reales
+
+# Ajuste de la sincronización de la letra: baja el comienzo de canciones originales y karaokes
+# reales (como lo hace la app), las compara y deja los resultados como avisos.
+on:
+  push:
+    branches: [probar-karaoke]
+  workflow_dispatch:
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: ffmpeg
+        run: which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+
+      - name: Probar
+        continue-on-error: true
+        run: |
+          chmod +x gradlew
+          ./gradlew :karaoke:test -PprobarKaraoke --stacktrace 2>&1 | tee "$RUNNER_TEMP/salida.txt"
+
+      - name: Resultados
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, re, os, xml.etree.ElementTree as ET
+          def enc(s): return s.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          # Pruebas con canciones de mentira (tiempos y precisión).
+          for f in glob.glob('karaoke/build/test-results/test/*.xml'):
+              t = ET.parse(f).getroot()
+              out = (t.findtext('system-out') or '').strip()
+              fails = [c.get('name') + ': ' + (c.find('failure').get('message') or '')[:300] for c in t.iter('testcase') if c.find('failure') is not None]
+              if out: print('::notice title=' + t.get('name').split('.')[-1] + '::' + enc(out[:3000]))
+              for x in fails: print('::error::' + enc(x))
+          p = 'karaoke/build/karaoke-resultados.txt'
+          if not os.path.exists(p):
+              os.system("grep -E '^e: |FAILED|Exception' $RUNNER_TEMP/salida.txt | head -15 | sed 's/^/::error::/'")
+          else:
+              blocks = re.split(r'\n(?=\S)', open(p).read())
+              for b in blocks[:18]:
+                  title, _, rest = b.partition('\t')
+                  print(('::notice' if len([x for x in blocks[:blocks.index(b)+1]]) <= 9 else '::warning') + ' title=' + title + '::' + enc(rest[:3500]))
+          PY

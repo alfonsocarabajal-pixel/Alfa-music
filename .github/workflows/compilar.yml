@@ -94,13 +94,13 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew testDebugUnitTest --stacktrace \
+          ./gradlew testDebugUnitTest :karaoke:test --stacktrace \
             -PnpeVersion=${{ needs.revisar.outputs.npe }} \
             -PmotorBuild=${{ github.run_number }} \
             -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP" 2>&1 | tee "$RUNNER_TEMP/pruebas.txt" || {
             # Errores de compilación y pruebas fallidas, visibles como avisos (sin datos secretos).
             grep -E '^e: |FAILED|AssertionError|Exception' "$RUNNER_TEMP/pruebas.txt" | grep -v '^\s*at ' \
-              | head -25 | sed 's#.*/app/src/#app/src/#' | sed 's/^/::error::/'
+              | head -25 | sed 's#.*/\(app\|karaoke\)/src/#\1/src/#' | sed 's/^/::error::/'
             exit 1
           }
 
