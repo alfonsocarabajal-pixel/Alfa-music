@@ -144,7 +144,7 @@ object Widget {
         var art = s.getString("arte", null)
         var hasQueue = s.getBoolean("cola", false)
         val playing = s.getBoolean("sonando", false)
-        var station = s.getBoolean("radio", false)
+        var isStation = s.getBoolean("radio", false)
         if (title == null) {
             QueueState(context).load()?.let { saved ->
                 val (song, _) = saved.songs[saved.index]
@@ -152,7 +152,7 @@ object Widget {
                 subtitle = song.artist
                 art = song.thumb
                 hasQueue = true
-                station = song.id.startsWith("emisora:")
+                isStation = song.id.startsWith("emisora:")
             }
         }
 
@@ -173,7 +173,7 @@ object Widget {
 
         // Fondo: la carátula del tema (difuminada); en radios o sin nada sonando, el del día.
         val background = runCatching {
-            if (bitmap != null && !station) WidgetLook.artBitmap(bitmap, size.bgW, size.bgH)
+            if (bitmap != null && !isStation) WidgetLook.artBitmap(bitmap, size.bgW, size.bgH)
             else WidgetLook.themeBitmap(context, theme, size.bgW, size.bgH)
         }.getOrNull()
         if (background != null) v.setImageViewBitmap(R.id.w_bg, background)
