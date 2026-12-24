@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +48,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import uy.eco.musica.karaoke.Alignment as LyricSync
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -195,10 +200,14 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
     val lines = match?.lines
     var loading by remember(item.mediaId) { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
-    var offsetMs by remember(item.mediaId) { mutableLongStateOf(0L) }
+    var alignment by remember(item.mediaId) { mutableStateOf<LyricSync?>(null) }
+    // Ajuste fino a mano (se guarda para todos).
+    var adjustMs by remember(item.mediaId) { mutableLongStateOf(0L) }
+    var adjusted by remember(item.mediaId) { mutableStateOf(false) }
     // Sincronización automática: null = buscando, true = sincronizada, false = sin seguimiento.
     var synced by remember(item.mediaId) { mutableStateOf<Boolean?>(null) }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
 
     // La pantalla no se apaga mientras se canta.
     val view = LocalView.current
@@ -211,16 +220,73 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
         loading = true
         // El reproductor solo se puede consultar desde el hilo principal: se lee antes de ir a internet.
         val dur = ui.controller?.duration?.takeIf { it > 0 }?.div(1000) ?: song.durationSec
-        val found = withContext(Dispatchers.IO) {
-            runCatching { Lyrics.findMatch(song.title, song.artist, item.karaokeQuery, dur) }.getOrNull()
+        coroutineScope {
+            // Todo arranca a la vez: lo que ya se sabe de esta karaoke, la letra y la descarga de la karaoke.
+            val memory = async(Dispatchers.IO) { runCatching { KaraokeSync.remembered(context, song.id) }.getOrNull() }
+            val karaoke = async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                runCatching { KaraokeSync.loadKaraoke(song.id) }.getOrNull()
+            }
+            launch { if (memory.await()?.current != true) karaoke.start() }
+            val options = withContext(Dispatchers.IO) {
+                runCatching { Lyrics.candidates(song.title, song.artist, item.karaokeQuery) }.getOrDefault(emptyList())
+            }
+            match = options.minByOrNull { kotlin.math.abs(it.durationSec - dur) }
+            loading = false
+            if (options.isEmpty()) {
+                karaoke.cancel()
+                return@coroutineScope
+            }
+
+            // Ya sincronizada antes (por vos o por otro): al instante.
+            val saved = memory.await()
+            val savedLyrics = saved?.takeIf { it.current }?.let { s -> options.firstOrNull { kotlin.math.abs(it.durationSec - s.lyricsDurSec) <= 1 } }
+            if (saved != null && savedLyrics != null) {
+                karaoke.cancel()
+                match = savedLyrics
+                if (saved.ok) alignment = saved.alignment
+                synced = saved.ok
+                return@coroutineScope
+            }
+
+            // Instrumental oficial: es la misma grabación sin voz, se muestra sincronizada ya y se confirma.
+            KaraokeSync.guess(song, dur, options)?.let { (m, a) ->
+                match = m
+                alignment = a
+                synced = true
+            }
+            val out = KaraokeSync.analyze(song, options, karaoke)
+            val a = out.alignment
+            if (a != null && out.lyrics != null) {
+                match = out.lyrics
+                alignment = a
+                synced = true
+            } else if (alignment == null) {
+                synced = false
+            }
+            val final = alignment
+            KaraokeSync.remember(
+                context, song,
+                KaraokeSync.Saved(
+                    lagMs = final?.lagMs ?: 0, ratio = final?.ratio ?: 1.0,
+                    lyricsDurSec = (match ?: options.first()).durationSec,
+                    ok = final != null, manual = false, version = KaraokeSync.VERSION,
+                ),
+                out.detail,
+            )
         }
-        match = found
-        loading = false
-        if (found != null) {
-            val lag = KaraokeSync.offsetFor(found, song.id, dur)
-            if (lag != null) offsetMs = -lag
-            synced = lag != null
-        }
+    }
+
+    // Los ajustes a mano se guardan unos segundos después del último toque.
+    LaunchedEffect(adjustMs, adjusted) {
+        val a = alignment ?: return@LaunchedEffect
+        val m = match ?: return@LaunchedEffect
+        if (!adjusted) return@LaunchedEffect
+        delay(3_000)
+        KaraokeSync.remember(
+            context, song,
+            KaraokeSync.Saved(a.lagMs + adjustMs, a.ratio, m.durationSec, ok = true, manual = true, version = KaraokeSync.VERSION),
+            "ajustada a mano ${if (adjustMs >= 0) "+" else ""}${adjustMs} ms",
+        )
     }
 
     LaunchedEffect(item.mediaId) {
@@ -230,9 +296,8 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
         }
     }
 
-    val current = if (synced != true) -1 else lines?.let { l ->
-        val t = positionMs + offsetMs
-        l.indexOfLast { it.timeMs <= t }
+    val current = alignment?.takeIf { synced == true }?.let { a ->
+        lines?.indexOfLast { a.karaokeTimeMs(it.timeMs) + adjustMs <= positionMs }
     } ?: -1
 
     LaunchedEffect(current) {
@@ -272,13 +337,13 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { offsetMs -= 500 }) { Text("−½ s") }
+                TextButton(onClick = { adjustMs -= 500; adjusted = true }) { Text("−½ s") }
                 Text(
                     "✓ sincronizada",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                TextButton(onClick = { offsetMs += 500 }) { Text("+½ s") }
+                TextButton(onClick = { adjustMs += 500; adjusted = true }) { Text("+½ s") }
             }
             false -> Text(
                 "Esta versión no coincide con la letra: se muestra sin seguimiento.",

@@ -25,16 +25,25 @@ object Lyrics {
     fun find(title: String, artist: String, typedQuery: String?, durationSec: Long): List<LyricLine>? =
         findMatch(title, artist, typedQuery, durationSec)?.lines
 
-    fun findMatch(title: String, artist: String, typedQuery: String?, durationSec: Long): LyricsMatch? {
+    fun findMatch(title: String, artist: String, typedQuery: String?, durationSec: Long): LyricsMatch? =
+        candidates(title, artist, typedQuery).let { all ->
+            if (durationSec > 0) all.minByOrNull { abs(it.durationSec - durationSec) } else all.firstOrNull()
+        }
+
+    /**
+     * Todas las ediciones con letra sincronizada (cada una cronometrada para una grabación:
+     * la del disco, la versión radio, en vivo…), sin repetir duraciones. Bloquea.
+     */
+    fun candidates(title: String, artist: String, typedQuery: String?): List<LyricsMatch> {
         val queries = listOfNotNull(
             cleanTitle(title).takeIf { it.length >= 3 },
             typedQuery?.trim()?.takeIf { it.length >= 2 },
         ).distinct()
         for (q in queries) {
-            val match = runCatching { search(q, durationSec) }.getOrNull()
-            if (match != null && match.lines.isNotEmpty()) return match
+            val found = runCatching { search(q) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) return found
         }
-        return null
+        return emptyList()
     }
 
     /** Quita del título de un video karaoke todo lo que no es "Artista - Canción". */
@@ -53,13 +62,13 @@ object Lyrics {
         return t.replace(Regex("""[\s\-–—_:]+$"""), "").replace(Regex("""\s+"""), " ").trim()
     }
 
-    private fun search(q: String, durationSec: Long): LyricsMatch? {
+    private fun search(q: String): List<LyricsMatch> {
         val conn = URL(API + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
         val body = try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 15_000
             conn.setRequestProperty("User-Agent", "AlfaMusic/1.0 (app personal)")
-            if (conn.responseCode != 200) return null
+            if (conn.responseCode != 200) return emptyList()
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -67,12 +76,10 @@ object Lyrics {
         val arr = JSONArray(body)
         val candidates = (0 until arr.length()).map { arr.getJSONObject(it) }
             .filter { it.optString("syncedLyrics").isNotBlank() && !it.optBoolean("instrumental") }
-        if (candidates.isEmpty()) return null
-        // Si se conoce la duración, se prefiere la versión de duración más parecida.
-        val best = if (durationSec > 0) candidates.minBy { abs(it.optDouble("duration", 0.0) - durationSec) }
-        else candidates.first()
-        val lines = parse(best.optString("syncedLyrics")).ifEmpty { null } ?: return null
-        return LyricsMatch(lines, best.optDouble("duration", 0.0).toLong(), best.optString("trackName"), best.optString("artistName"))
+        return candidates.mapNotNull { c ->
+            val lines = parse(c.optString("syncedLyrics")).ifEmpty { null } ?: return@mapNotNull null
+            LyricsMatch(lines, c.optDouble("duration", 0.0).toLong(), c.optString("trackName"), c.optString("artistName"))
+        }.distinctBy { it.durationSec }
     }
 
     /** Formato LRC: "[mm:ss.xx] texto". */

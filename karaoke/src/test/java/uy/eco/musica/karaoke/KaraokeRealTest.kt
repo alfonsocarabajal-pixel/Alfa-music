@@ -42,17 +42,14 @@ class KaraokeRealTest {
 
     private class Lrc(val track: String, val artist: String, val durationSec: Long)
 
-    private fun lrclib(q: String): Lrc? {
+    private fun lrclib(q: String): List<Lrc> {
         val c = URL("https://lrclib.net/api/search?q=" + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", "AlfaMusic/1.0 (prueba)")
         val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            if (o.optString("syncedLyrics").isNotBlank() && !o.optBoolean("instrumental")) {
-                return Lrc(o.optString("trackName"), o.optString("artistName"), o.optDouble("duration", 0.0).toLong())
-            }
-        }
-        return null
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { it.optString("syncedLyrics").isNotBlank() && !it.optBoolean("instrumental") }
+            .map { Lrc(it.optString("trackName"), it.optString("artistName"), it.optDouble("duration", 0.0).toLong()) }
+            .distinctBy { it.durationSec }
     }
 
     private class Loaded(val features: Features, val fetchMs: Long, val bytes: Int, val decodeMs: Long)
@@ -79,10 +76,18 @@ class KaraokeRealTest {
     }
 
     private fun probe(q: String): String {
-        val lrc = lrclib(q) ?: return "$q\tsin letra en LRCLIB"
-        val original = motor.search("${lrc.artist} ${lrc.track}")
-            .firstOrNull { lrc.durationSec > 0 && abs(it.durationSec - lrc.durationSec) <= 3 }
-            ?: return "$q\tsin original de ${lrc.durationSec} s"
+        val options = lrclib(q)
+        if (options.isEmpty()) return "$q\tsin letra en LRCLIB"
+        val durs = options.joinToString(",") { "${it.durationSec}" }
+        var lrc: Lrc? = null
+        var original: uy.eco.musica.api.Song? = null
+        search@ for (query in options.map { "${it.artist} ${it.track}" }.distinct().take(3)) {
+            for (r in motor.search(query).take(12)) {
+                val m = options.filter { abs(it.durationSec - r.durationSec) <= 2 }.minByOrNull { abs(it.durationSec - r.durationSec) }
+                if (m != null) { lrc = m; original = r; break@search }
+            }
+        }
+        if (original == null || lrc == null) return "$q\tsin original para las letras de $durs s"
         val candidates = (motor.search("$q instrumental")
             .filter { it.title.contains("instrumental", true) || it.title.contains("karaoke", true) }.take(2) +
             motor.searchKaraoke(q).take(4)).distinctBy { it.id }.filter { it.id != original.id }.take(5)
@@ -96,14 +101,15 @@ class KaraokeRealTest {
             }
             val kMain = kl.features.slice(0f, 80f)
             val t = System.currentTimeMillis()
-            val best = Align.best(oMain, kMain)
+            val chk = Align.check(oMain, kMain)
+            val best = chk.best
             val alignMs = System.currentTimeMillis() - t
-            val ok = best != null && best.score >= Align.minScore && best.confidence >= Align.minConfidence
+            val ok = chk.accepted != null
             // Verificación con un tramo del medio (60–120 s de la original).
             val check = if (o.features.seconds > 110) Align.best(o.features, kl.features, fromFrame = 60 * Analysis.FPS, frames = 60 * Analysis.FPS, maxLagSec = 60) else null
             val agrees = best != null && check != null && abs(best.lagMs - check.lagMs) <= 400 && abs(best.ratio - check.ratio) <= 0.011
             sb.append("\n  ").append(if (ok) "✓" else "·").append(" «${k.title.take(38)}» ${k.durationSec}s")
-            if (best != null) sb.append(" → ${best.lagMs} ms ×${"%.3f".format(best.ratio)} p=${"%.3f".format(best.score)} c=${"%.2f".format(best.confidence)}")
+            sb.append(" → $chk")
             if (check != null) sb.append(" | medio ${check.lagMs} ms ×${"%.3f".format(check.ratio)} p=${"%.3f".format(check.score)} c=${"%.2f".format(check.confidence)} ${if (agrees) "COINCIDE" else "difiere"}")
             sb.append(" | bajada ${kl.fetchMs} ms, cálculo $alignMs ms")
         }

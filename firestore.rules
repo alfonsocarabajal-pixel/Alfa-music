@@ -70,6 +70,14 @@ service cloud.firestore {
         && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
         && request.resource.data.participantes is list;
     }
+    // Karaoke: cómo se sincroniza la letra con cada versión (lo calcula el teléfono y queda para todos).
+    match /grupos/{{GRUPO}}/karaoke/{id} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(
+          ['lag', 'ritmo', 'dur', 'ok', 'manual', 'version', 'titulo', 'detalle', 'actualizada'])
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 100
+        && request.resource.data.detalle is string && request.resource.data.detalle.size() <= 1500;
+    }
     // Las de Alfa Music y el contenido (saludos, radios): la app solo lee; las escribe GitHub con la clave de servicio.
     match /grupos/{{GRUPO}}/oficiales/{id} {
       allow read: if true;

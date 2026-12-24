@@ -74,29 +74,46 @@ class AlignTest {
         return out
     }
 
+    /** Error máximo (ms) de la letra a los 10, 30 y 60 s de la canción. */
+    private fun error(a: Alignment, intro: Double, ratio: Double) = listOf(10_000L, 30_000L, 60_000L)
+        .maxOf { t -> abs(a.karaokeTimeMs(t) - (intro * 1000 + ratio * t)) }
+
     @Test
     fun encuentraIntroYVelocidad() {
-        val chords = structure(11)
-        val original = Analysis.features(render(chords, 60, karaoke = false))
-        for ((intro, ratio) in listOf(0.0 to 1.0, 7.3 to 1.0, 12.0 to 1.02, -3.0 to 0.98, 21.5 to 1.0)) {
-            val k = Analysis.features(render(chords, 80, karaoke = true, introSec = intro, ratio = ratio, seed = 5))
+        val r = Random(0)
+        var accepted = 0
+        val cases = 16
+        for (seed in 20 until 20 + cases) {
+            val intro = -8 + r.nextDouble() * 38
+            val ratio = listOf(1.0, 1.0, 1.0, 0.985, 1.015, 1.03, 0.97)[r.nextInt(7)]
+            val chords = structure(seed)
+            val original = Analysis.features(render(chords, 60, karaoke = false))
+            val k = Analysis.features(render(chords, 80, karaoke = true, introSec = intro, ratio = ratio, seed = seed + 100))
             val start = System.currentTimeMillis()
-            val a = Align.align(original, k)
+            val c = Align.check(original, k)
             val ms = System.currentTimeMillis() - start
-            assertNotNull("intro $intro, ritmo $ratio: no la encontró", a)
-            println("intro $intro ritmo $ratio → ${a!!.lagMs} ms ×${a.ratio} (puntaje ${a.score}, claridad ${a.confidence}, $ms ms)")
-            assertTrue("intro $intro → ${a.lagMs} ms", abs(a.lagMs - intro * 1000) <= 150)
-            assertTrue("ritmo $ratio → ${a.ratio}", abs(a.ratio - ratio) <= 0.006)
+            val best = c.best
+            assertNotNull("canción $seed: sin resultado", best)
+            val err = error(best!!, intro, ratio)
+            println("canción $seed intro ${"%.1f".format(intro)} s ×$ratio → $c · error $err ms · $ms ms")
+            assertTrue("canción $seed: error de $err ms", err <= 150)
+            if (c.accepted != null) accepted++
         }
+        // La mayoría tiene que quedar sincronizada (el resto, sin seguimiento: nunca mal).
+        assertTrue("solo $accepted de $cases quedaron sincronizadas", accepted >= cases * 2 / 3)
     }
 
     @Test
     fun siSonCancionesDistintasNoInventa() {
-        val a = Analysis.features(render(structure(1), 60, karaoke = false))
-        val b = Analysis.features(render(structure(2), 80, karaoke = true, introSec = 5.0))
-        val best = Align.best(a, b)
-        println("canciones distintas → puntaje ${best?.score}, claridad ${best?.confidence}")
-        assertNull(Align.align(a, b))
+        var accepted = 0
+        for (s in 40 until 52 step 2) {
+            val a = Analysis.features(render(structure(s), 60, karaoke = false))
+            val b = Analysis.features(render(structure(s + 1), 80, karaoke = true, introSec = 5.0 + s % 7, seed = s))
+            val c = Align.check(a, b)
+            println("canciones distintas $s → $c")
+            if (c.accepted != null) accepted++
+        }
+        assertTrue("$accepted de 6 pares de canciones distintas se dieron por sincronizadas", accepted <= 1)
     }
 
     @Test

@@ -261,6 +261,34 @@ object Cloud {
 
     // ---- Red ----
 
+    // ---- Karaoke: sincronización compartida de cada versión ----
+
+    private val karaokePath get() = "$groupPath/karaoke"
+
+    /** Los campos guardados de una karaoke, o null si nadie la sincronizó todavía. */
+    fun karaokeGet(id: String): JSONObject? = try {
+        JSONObject(http("GET", "$API$karaokePath/$id")).optJSONObject("fields")
+    } catch (e: HttpError) {
+        if (e.code == 404) null else throw e
+    }
+
+    fun karaokeSave(
+        id: String, lagMs: Long, ratio: Double, lyricsDurSec: Long, ok: Boolean, manual: Boolean,
+        version: Int, title: String, detail: String,
+    ) {
+        val f = JSONObject()
+            .put("lag", int(lagMs))
+            .put("ritmo", JSONObject().put("doubleValue", ratio))
+            .put("dur", int(lyricsDurSec))
+            .put("ok", bool(ok))
+            .put("manual", bool(manual))
+            .put("version", int(version.toLong()))
+            .put("titulo", str(title.take(100)))
+            .put("detalle", str(detail.take(1500)))
+            .put("actualizada", int(System.currentTimeMillis()))
+        http("PATCH", "$API$karaokePath/$id", JSONObject().put("fields", f).toString())
+    }
+
     internal fun commit(vararg writes: JSONObject) {
         val arr = JSONArray()
         writes.forEach { arr.put(it) }

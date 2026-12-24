@@ -1,0 +1,27 @@
+name: Leer sincronización del karaoke (cifrado)
+
+on:
+  push:
+    branches: [leer-karaoke]
+
+permissions:
+  contents: write
+
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leer y cifrar
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"
+          python3 tools/leer_karaoke.py
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in karaoke.json -out /tmp/karaoke.json.enc -pass env:ALFA_KS_PASS
+          git config user.name github-actions; git config user.email actions@github.com
+          git checkout --orphan datos-karaoke; git rm -rfq .
+          cp /tmp/karaoke.json.enc karaoke.json.enc; git add karaoke.json.enc
+          git commit -qm "Karaoke (cifrado)"; git push -f origin datos-karaoke

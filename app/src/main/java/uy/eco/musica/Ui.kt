@@ -507,7 +507,8 @@ private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit) {
                 Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Thumb(item.mediaMetadata.artworkUri?.toString(), 44.dp)
+                // La miniatura chica (la misma de la lista, ya cargada), no la carátula grande.
+                Thumb(remember(item.mediaId) { item.toSong().thumb }, 44.dp)
                 Column(
                     Modifier
                         .weight(1f)
@@ -669,6 +670,9 @@ private object Images {
 @Composable
 internal fun Thumb(url: String?, size: Dp, placeholder: Boolean = true) {
     val image by produceState(initialValue = url?.let { Images.cached(it) }, url) {
+        // Cambió la imagen (otro tema): se muestra la nueva ya si está guardada; si no, se baja.
+        // (Antes quedaba la del tema anterior hasta que la pantalla se redibujara por otra razón.)
+        value = url?.let { Images.cached(it) }
         if (url != null && value == null) {
             value = withContext(Dispatchers.IO) { runCatching { Images.load(url) }.getOrNull() }
         }

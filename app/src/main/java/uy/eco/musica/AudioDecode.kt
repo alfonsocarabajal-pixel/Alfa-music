@@ -2,49 +2,62 @@ package uy.eco.musica
 
 import android.media.AudioFormat
 import android.media.MediaCodec
+import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import uy.eco.musica.karaoke.Analysis
+import uy.eco.musica.karaoke.Downsampler
+import uy.eco.musica.karaoke.Features
 import java.nio.ByteOrder
 
 /**
- * Lee el comienzo de una canción desde internet y calcula su energía cada 50 ms
- * (con el decodificador de Android; no reproduce nada). Bloquea: llamar fuera del hilo principal.
+ * Decodifica el comienzo de una canción (ya bajado en memoria) con el decodificador de Android
+ * y calcula sus rasgos para comparar. No reproduce nada. Bloquea: llamar fuera del hilo principal.
  */
-object AudioEnvelope {
+object AudioDecode {
 
-    fun read(url: String, userAgent: String, maxSec: Int, wallLimitMs: Long = 25_000): FloatArray {
+    private class Bytes(private val b: ByteArray) : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position >= b.size) return -1
+            val n = minOf(size.toLong(), b.size - position).toInt()
+            System.arraycopy(b, position.toInt(), buffer, offset, n)
+            return n
+        }
+        override fun getSize(): Long = b.size.toLong()
+        override fun close() {}
+    }
+
+    fun features(data: ByteArray, maxSec: Int, wallLimitMs: Long = 20_000): Features {
         val start = System.currentTimeMillis()
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
+        var down: Downsampler? = null
         try {
-            ex.setDataSource(url, mapOf("User-Agent" to userAgent))
+            ex.setDataSource(Bytes(data))
             val track = (0 until ex.trackCount).firstOrNull {
                 ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: return FloatArray(0)
+            } ?: return Analysis.features(FloatArray(0))
             ex.selectTrack(track)
             val format = ex.getTrackFormat(track)
-            val mime = format.getString(MediaFormat.KEY_MIME)!!
-            codec = MediaCodec.createDecoderByType(mime).apply { configure(format, null, null, 0); start() }
+            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+                .apply { configure(format, null, null, 0); start() }
 
-            var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var floatPcm = false
-            val energy = ArrayList<Float>(maxSec * Sync.FPS + 10)
-            var acc = 0.0
-            var count = 0
-            var hop = sampleRate / Sync.FPS
+            down = Downsampler(format.getInteger(MediaFormat.KEY_SAMPLE_RATE), maxSec)
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
 
-            while (!outputDone && energy.size < maxSec * Sync.FPS) {
+            while (!outputDone && !down.full) {
                 if (System.currentTimeMillis() - start > wallLimitMs) break
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
                         val buf = codec.getInputBuffer(inIdx)!!
-                        val size = ex.readSampleData(buf, 0)
-                        if (size < 0 || ex.sampleTime > maxSec * 1_000_000L + 500_000L) {
+                        // El archivo está cortado a propósito: al llegar al final, se termina.
+                        val size = runCatching { ex.readSampleData(buf, 0) }.getOrDefault(-1)
+                        if (size < 0) {
                             codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
@@ -57,32 +70,30 @@ object AudioEnvelope {
                 when {
                     outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         val f = codec.outputFormat
-                        sampleRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         floatPcm = f.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
                             f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-                        hop = sampleRate / Sync.FPS
+                        val rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        if (down.seconds == 0f) down = Downsampler(rate, maxSec)
                     }
                     outIdx >= 0 -> {
                         val out = codec.getOutputBuffer(outIdx)!!.order(ByteOrder.nativeOrder())
-                        out.position(info.offset); out.limit(info.offset + info.size)
+                        out.position(info.offset)
+                        out.limit(info.offset + info.size)
+                        val d = down!!
                         if (floatPcm) {
                             val fb = out.asFloatBuffer()
                             while (fb.remaining() >= channels) {
                                 var s = 0f
                                 repeat(channels) { s += fb.get() }
-                                s /= channels
-                                acc += s * s; count++
-                                if (count >= hop) { energy += (acc / count).toFloat(); acc = 0.0; count = 0 }
+                                d.add(s / channels)
                             }
                         } else {
                             val sb = out.asShortBuffer()
                             while (sb.remaining() >= channels) {
                                 var s = 0f
                                 repeat(channels) { s += sb.get() / 32768f }
-                                s /= channels
-                                acc += s * s; count++
-                                if (count >= hop) { energy += (acc / count).toFloat(); acc = 0.0; count = 0 }
+                                d.add(s / channels)
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
@@ -90,11 +101,15 @@ object AudioEnvelope {
                     }
                 }
             }
-            return energy.toFloatArray()
+        } catch (e: Exception) {
+            // Un pedazo cortado puede hacer fallar al final: sirve lo que se alcanzó a decodificar.
+            if ((down?.seconds ?: 0f) < 15f) throw e
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             runCatching { ex.release() }
         }
+        val d = down ?: return Analysis.features(FloatArray(0))
+        return Analysis.features(d.samples(), d.outRate)
     }
 }
