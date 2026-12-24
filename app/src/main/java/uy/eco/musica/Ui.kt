@@ -391,7 +391,7 @@ private fun UpdateBanner() {
 
 /** Lista de sugerencias debajo del buscador. */
 @Composable
-private fun SuggestionList(options: List<String>, onPick: (String) -> Unit) {
+internal fun SuggestionList(options: List<String>, onPick: (String) -> Unit) {
     Surface(Modifier.fillMaxSize(), tonalElevation = 1.dp) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(options) { text ->

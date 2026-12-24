@@ -9,6 +9,9 @@ import kotlin.math.abs
 /** Una línea de letra con el momento en que empieza (en milisegundos). */
 data class LyricLine(val timeMs: Long, val text: String)
 
+/** La letra encontrada, y de qué grabación es (para sincronizarla con la versión karaoke). */
+data class LyricsMatch(val lines: List<LyricLine>, val durationSec: Long, val track: String, val artist: String)
+
 /**
  * Letras sincronizadas desde LRCLIB (base abierta y gratuita, sin cuenta ni clave).
  * Para un video karaoke se busca la canción original: se limpia el título
@@ -19,14 +22,17 @@ object Lyrics {
     private const val API = "https://lrclib.net/api/search?q="
 
     /** Busca la letra sincronizada. Devuelve null si no hay. Bloquea. */
-    fun find(title: String, artist: String, typedQuery: String?, durationSec: Long): List<LyricLine>? {
+    fun find(title: String, artist: String, typedQuery: String?, durationSec: Long): List<LyricLine>? =
+        findMatch(title, artist, typedQuery, durationSec)?.lines
+
+    fun findMatch(title: String, artist: String, typedQuery: String?, durationSec: Long): LyricsMatch? {
         val queries = listOfNotNull(
             cleanTitle(title).takeIf { it.length >= 3 },
             typedQuery?.trim()?.takeIf { it.length >= 2 },
         ).distinct()
         for (q in queries) {
-            val lines = runCatching { search(q, durationSec) }.getOrNull()
-            if (!lines.isNullOrEmpty()) return lines
+            val match = runCatching { search(q, durationSec) }.getOrNull()
+            if (match != null && match.lines.isNotEmpty()) return match
         }
         return null
     }
@@ -47,7 +53,7 @@ object Lyrics {
         return t.replace(Regex("""[\s\-–—_:]+$"""), "").replace(Regex("""\s+"""), " ").trim()
     }
 
-    private fun search(q: String, durationSec: Long): List<LyricLine>? {
+    private fun search(q: String, durationSec: Long): LyricsMatch? {
         val conn = URL(API + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
         val body = try {
             conn.connectTimeout = 10_000
@@ -65,7 +71,8 @@ object Lyrics {
         // Si se conoce la duración, se prefiere la versión de duración más parecida.
         val best = if (durationSec > 0) candidates.minBy { abs(it.optDouble("duration", 0.0) - durationSec) }
         else candidates.first()
-        return parse(best.optString("syncedLyrics")).ifEmpty { null }
+        val lines = parse(best.optString("syncedLyrics")).ifEmpty { null } ?: return null
+        return LyricsMatch(lines, best.optDouble("duration", 0.0).toLong(), best.optString("trackName"), best.optString("artistName"))
     }
 
     /** Formato LRC: "[mm:ss.xx] texto". */

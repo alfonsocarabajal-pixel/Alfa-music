@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,16 +81,40 @@ private fun KaraokeSearch(ui: PlayerUi, onBackToLyrics: (() -> Unit)?) {
     var message by remember { mutableStateOf<String?>("Buscá una canción para cantar: te muestro sus versiones karaoke.") }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    var focused by remember { mutableStateOf(false) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    fun search() {
+    // Sugerencias mientras se escribe (con una pausa corta para no consultar en cada tecla).
+    LaunchedEffect(query, focused) {
         val q = query.trim()
+        if (!focused || q.length < 2 || q.equals(lastQuery, ignoreCase = true)) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(250)
+        suggestions = withContext(Dispatchers.IO) { runCatching { Repo.suggestions(q) }.getOrDefault(suggestions) }
+    }
+
+    fun search(text: String = query) {
+        val q = text.trim()
         if (q.isEmpty()) return
+        query = q
+        suggestions = emptyList()
         keyboard?.hide()
         lastQuery = q
         loading = true
         message = null
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Repo.searchKaraoke(q) } }
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    // Primero las versiones instrumentales oficiales (YouTube Music): suelen coincidir
+                    // exacto con la letra. Después los videos karaoke.
+                    val official = runCatching { Repo.search("$q instrumental") }.getOrDefault(emptyList())
+                        .filter { it.title.contains("instrumental", ignoreCase = true) || it.title.contains("karaoke", ignoreCase = true) }
+                        .take(3)
+                    (official + Repo.searchKaraoke(q)).distinctBy { it.id }
+                }
+            }
             loading = false
             r.onSuccess {
                 results = it
@@ -132,11 +157,12 @@ private fun KaraokeSearch(ui: PlayerUi, onBackToLyrics: (() -> Unit)?) {
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { search() }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             )
         }
         Box(Modifier.fillMaxSize()) {
             when {
+                focused && suggestions.isNotEmpty() -> SuggestionList(options = suggestions, onPick = { search(it) })
                 loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 results.isEmpty() -> CenterMessage(message.orEmpty())
                 else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -165,10 +191,13 @@ private fun KaraokeSearch(ui: PlayerUi, onBackToLyrics: (() -> Unit)?) {
 private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
     val item = ui.current ?: return
     val song = remember(item.mediaId) { item.toSong() }
-    var lines by remember(item.mediaId) { mutableStateOf<List<LyricLine>?>(null) }
+    var match by remember(item.mediaId) { mutableStateOf<LyricsMatch?>(null) }
+    val lines = match?.lines
     var loading by remember(item.mediaId) { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var offsetMs by remember(item.mediaId) { mutableLongStateOf(0L) }
+    // Sincronización automática: null = buscando, true = sincronizada, false = sin seguimiento.
+    var synced by remember(item.mediaId) { mutableStateOf<Boolean?>(null) }
     val listState = rememberLazyListState()
 
     // La pantalla no se apaga mientras se canta.
@@ -182,10 +211,16 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
         loading = true
         // El reproductor solo se puede consultar desde el hilo principal: se lee antes de ir a internet.
         val dur = ui.controller?.duration?.takeIf { it > 0 }?.div(1000) ?: song.durationSec
-        lines = withContext(Dispatchers.IO) {
-            runCatching { Lyrics.find(song.title, song.artist, item.karaokeQuery, dur) }.getOrNull()
+        val found = withContext(Dispatchers.IO) {
+            runCatching { Lyrics.findMatch(song.title, song.artist, item.karaokeQuery, dur) }.getOrNull()
         }
+        match = found
         loading = false
+        if (found != null) {
+            val lag = KaraokeSync.offsetFor(found, song.id, dur)
+            if (lag != null) offsetMs = -lag
+            synced = lag != null
+        }
     }
 
     LaunchedEffect(item.mediaId) {
@@ -195,7 +230,7 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
         }
     }
 
-    val current = lines?.let { l ->
+    val current = if (synced != true) -1 else lines?.let { l ->
         val t = positionMs + offsetMs
         l.indexOfLast { it.timeMs <= t }
     } ?: -1
@@ -223,22 +258,35 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
             }
         }
 
-        // Ajuste fino por si la versión karaoke no coincide exactamente con la letra.
-        if (lines != null) {
-            Row(
+        if (lines != null) when (synced) {
+            null -> Text(
+                "Sincronizando la letra con esta versión…",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+            // Sincronizada: ajuste fino por si hiciera falta (casi nunca).
+            true -> Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { offsetMs -= 500 }) { Text("Letra antes") }
+                TextButton(onClick = { offsetMs -= 500 }) { Text("−½ s") }
                 Text(
-                    if (offsetMs == 0L) "sincronizada" else "%+.1f s".format(offsetMs / 1000f),
+                    "✓ sincronizada",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable { offsetMs = 0 },
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                TextButton(onClick = { offsetMs += 500 }) { Text("Letra después") }
+                TextButton(onClick = { offsetMs += 500 }) { Text("+½ s") }
             }
+            false -> Text(
+                "Esta versión no coincide con la letra: se muestra sin seguimiento.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -252,16 +300,16 @@ private fun LyricsView(ui: PlayerUi, onSearch: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 120.dp),
                 ) {
-                    itemsIndexed(lines!!) { i, line ->
+                    itemsIndexed(lines) { i, line ->
                         val active = i == current
                         Text(
                             line.text.ifBlank { "♪" },
-                            fontSize = if (active) 30.sp else 22.sp,
+                            fontSize = if (active) 30.sp else if (synced == false) 24.sp else 22.sp,
                             lineHeight = if (active) 36.sp else 28.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = when {
                                 active -> MaterialTheme.colorScheme.primary
-                                i < current -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                synced == true && i < current -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
                             textAlign = TextAlign.Center,
