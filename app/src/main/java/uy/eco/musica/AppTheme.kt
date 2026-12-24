@@ -30,6 +30,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -42,14 +48,23 @@ import kotlinx.coroutines.withContext
 
 /** Cómo se ve la app (se elige en Preferencias, la ruedita al lado de las pestañas). */
 enum class ThemeMode(val title: String, val description: String) {
-    NORMAL("Normal", "Violeta oscuro, y se tiñe con los colores de lo que suena"),
+    NORMAL("Normal", "Clarito, en el color que elijas, y se tiñe con lo que suena"),
     OSCURO("Oscuro", "Tonos de negro y letras blancas"),
-    CLARO("Claro", "Claro, en lavanda suave (sin blanco puro)"),
+    CLARO("Claro", "Gris muy suave, sin blanco puro"),
+}
+
+/** Los colores para elegir en el modo Normal (fondo bien clarito + color principal). */
+enum class Palette(val title: String, val bg: Color, val container: Color, val high: Color, val primary: Color) {
+    VIOLETA("Violeta", Color(0xFFF3EEFC), Color(0xFFE6DCF8), Color(0xFFDCD0F4), Color(0xFF5B3FD1)),
+    CELESTE("Celeste", Color(0xFFEDF5FC), Color(0xFFDBE9F7), Color(0xFFCFE1F4), Color(0xFF1F6FB2)),
+    MENTA("Menta", Color(0xFFECF7F1), Color(0xFFD7EEE2), Color(0xFFCAE7D8), Color(0xFF1E7A55)),
+    DURAZNO("Durazno", Color(0xFFFDF1EA), Color(0xFFF8E0D2), Color(0xFFF4D4C2), Color(0xFFB5502B)),
 }
 
 /** Estado visual compartido: el modo elegido y el color de la carátula que suena. */
 object Look {
     var mode by mutableStateOf(ThemeMode.NORMAL)
+    var palette by mutableStateOf(Palette.VIOLETA)
     /** Color principal de la carátula que suena (null = nada o sin color claro). */
     var songColor by mutableStateOf<Color?>(null)
     /** Karaoke a pantalla completa. */
@@ -59,6 +74,12 @@ object Look {
 
     fun load(context: Context) {
         mode = runCatching { ThemeMode.valueOf(sp(context).getString("tema", null) ?: "NORMAL") }.getOrDefault(ThemeMode.NORMAL)
+        palette = runCatching { Palette.valueOf(sp(context).getString("paleta", null) ?: "VIOLETA") }.getOrDefault(Palette.VIOLETA)
+    }
+
+    fun savePalette(context: Context, p: Palette) {
+        palette = p
+        sp(context).edit().putString("paleta", p.name).apply()
     }
 
     fun save(context: Context, m: ThemeMode) {
@@ -66,7 +87,7 @@ object Look {
         sp(context).edit().putString("tema", m.name).apply()
     }
 
-    val isDark: Boolean get() = mode != ThemeMode.CLARO
+    val isDark: Boolean get() = mode == ThemeMode.OSCURO
 
     /**
      * El color que mejor representa una carátula: el tono más «vivo» (saturado y luminoso)
@@ -102,34 +123,43 @@ object Look {
 }
 
 private val Violet = Color(0xFFB79CFF)
-private val BgNormal = Color(0xFF241C42)
 
-private fun normalScheme(song: Color?): ColorScheme {
-    val accent = song ?: Violet
-    // Las superficies toman un toque del color de lo que suena.
+/** El color de la carátula, más profundo: para usarlo como color principal sobre fondo claro. */
+private fun deep(c: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()), hsv)
+    hsv[1] = hsv[1].coerceIn(0.55f, 0.85f)
+    hsv[2] = 0.52f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun normalScheme(p: Palette, song: Color?): ColorScheme {
+    val accent = song?.let { deep(it) } ?: p.primary
+    // Las superficies toman un toque muy leve del color de lo que suena.
     fun tint(base: Color, amount: Float) = if (song == null) base else lerp(base, song, amount)
-    return darkColorScheme(
+    val text = Color(0xFF1F1B2E)
+    return lightColorScheme(
         primary = accent,
-        onPrimary = Color(0xFF1A1230),
-        primaryContainer = tint(Color(0xFF3A2F66), 0.25f),
-        onPrimaryContainer = Color.White,
-        secondary = lerp(accent, Color.White, 0.3f),
-        secondaryContainer = tint(Color(0xFF3C3268), 0.18f),
-        onSecondaryContainer = Color.White,
-        tertiary = Color(0xFFFFB4A8),
-        background = tint(BgNormal, 0.08f),
-        onBackground = Color(0xFFF1EDFA),
-        surface = tint(BgNormal, 0.08f),
-        onSurface = Color(0xFFF1EDFA),
-        surfaceVariant = tint(Color(0xFF362D57), 0.12f),
-        onSurfaceVariant = Color(0xFFD2CAE8),
-        surfaceContainerLowest = tint(Color(0xFF1C1535), 0.06f),
-        surfaceContainerLow = tint(Color(0xFF2A2249), 0.08f),
-        surfaceContainer = tint(Color(0xFF2F2650), 0.10f),
-        surfaceContainerHigh = tint(Color(0xFF372D5C), 0.12f),
-        surfaceContainerHighest = tint(Color(0xFF403567), 0.14f),
-        outline = Color(0xFF6E6588),
-        outlineVariant = Color(0xFF3A3352),
+        onPrimary = Color.White,
+        primaryContainer = tint(p.high, 0.15f),
+        onPrimaryContainer = text,
+        secondary = lerp(accent, text, 0.3f),
+        secondaryContainer = tint(p.container, 0.12f),
+        onSecondaryContainer = text,
+        tertiary = Color(0xFFA0405A),
+        background = tint(p.bg, 0.06f),
+        onBackground = text,
+        surface = tint(p.bg, 0.06f),
+        onSurface = text,
+        surfaceVariant = tint(p.container, 0.08f),
+        onSurfaceVariant = Color(0xFF5A5470),
+        surfaceContainerLowest = Color(0xFFFCFBFE),
+        surfaceContainerLow = tint(lerp(p.bg, Color.White, 0.4f), 0.05f),
+        surfaceContainer = tint(p.container, 0.08f),
+        surfaceContainerHigh = tint(p.high, 0.10f),
+        surfaceContainerHighest = tint(lerp(p.high, accent, 0.08f), 0.10f),
+        outline = Color(0xFF8C84A6),
+        outlineVariant = lerp(p.high, text, 0.12f),
     )
 }
 
@@ -160,31 +190,31 @@ private val darkBlack = darkColorScheme(
 private val lightLavender = lightColorScheme(
     primary = Color(0xFF5B3FD1),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE2D9FB),
-    onPrimaryContainer = Color(0xFF1F1B2E),
-    secondary = Color(0xFF6B5FA0),
-    secondaryContainer = Color(0xFFE6DEF8),
-    onSecondaryContainer = Color(0xFF1F1B2E),
+    primaryContainer = Color(0xFFE4E2EA),
+    onPrimaryContainer = Color(0xFF1C1B1F),
+    secondary = Color(0xFF5F5D6B),
+    secondaryContainer = Color(0xFFE6E5EB),
+    onSecondaryContainer = Color(0xFF1C1B1F),
     tertiary = Color(0xFFA0405A),
-    background = Color(0xFFF3EFFA),
-    onBackground = Color(0xFF1F1B2E),
-    surface = Color(0xFFF3EFFA),
-    onSurface = Color(0xFF1F1B2E),
-    surfaceVariant = Color(0xFFE6E0F2),
-    onSurfaceVariant = Color(0xFF5A5470),
-    surfaceContainerLowest = Color(0xFFFBF9FE),
-    surfaceContainerLow = Color(0xFFF6F2FC),
-    surfaceContainer = Color(0xFFEFEAF8),
-    surfaceContainerHigh = Color(0xFFE9E3F5),
-    surfaceContainerHighest = Color(0xFFE3DCF2),
-    outline = Color(0xFF8C84A6),
-    outlineVariant = Color(0xFFCFC7E3),
+    background = Color(0xFFF4F4F6),
+    onBackground = Color(0xFF1C1B1F),
+    surface = Color(0xFFF4F4F6),
+    onSurface = Color(0xFF1C1B1F),
+    surfaceVariant = Color(0xFFE7E6EC),
+    onSurfaceVariant = Color(0xFF5E5C68),
+    surfaceContainerLowest = Color(0xFFFCFCFD),
+    surfaceContainerLow = Color(0xFFF8F8FA),
+    surfaceContainer = Color(0xFFEFEFF3),
+    surfaceContainerHigh = Color(0xFFE9E9EE),
+    surfaceContainerHighest = Color(0xFFE3E3E9),
+    outline = Color(0xFF8E8C98),
+    outlineVariant = Color(0xFFD3D2DA),
 )
 
 @Composable
 fun EcoTheme(content: @Composable () -> Unit) {
     val target = when (Look.mode) {
-        ThemeMode.NORMAL -> normalScheme(Look.songColor)
+        ThemeMode.NORMAL -> normalScheme(Look.palette, Look.songColor)
         ThemeMode.OSCURO -> darkBlack
         ThemeMode.CLARO -> lightLavender
     }
@@ -210,7 +240,7 @@ fun EcoTheme(content: @Composable () -> Unit) {
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     val glow by animateColorAsState(
-        if (Look.mode == ThemeMode.NORMAL) (Look.songColor ?: Violet).copy(alpha = 0.30f) else Color.Transparent,
+        if (Look.mode == ThemeMode.NORMAL) (Look.songColor ?: Look.palette.primary).copy(alpha = 0.22f) else Color.Transparent,
         tween(900), label = "brillo",
     )
     Box(
@@ -268,6 +298,27 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                         Column(Modifier.padding(start = 4.dp)) {
                             Text(m.title, style = MaterialTheme.typography.bodyLarge)
                             Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    // En Normal se elige el color.
+                    if (m == ThemeMode.NORMAL && Look.mode == ThemeMode.NORMAL) Row(
+                        Modifier.padding(start = 48.dp, bottom = 6.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        Palette.entries.forEach { p ->
+                            val chosen = Look.palette == p
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(p.bg)
+                                    .border(if (chosen) 3.dp else 1.dp, if (chosen) p.primary else p.high, CircleShape)
+                                    .clickable { Look.savePalette(context, p) }
+                                    .semantics { contentDescription = p.title },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.size(14.dp).clip(CircleShape).background(p.primary))
+                            }
                         }
                     }
                 }
