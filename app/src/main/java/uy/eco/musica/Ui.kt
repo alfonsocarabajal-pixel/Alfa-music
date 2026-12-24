@@ -260,9 +260,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     AppBackground {
     Scaffold(
         containerColor = Color.Transparent,
+        // Con el fondo transparente hay que decirle el color del texto (si no, queda negro).
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Surface(color = Color.Transparent) {
+            Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
               Column {
                 OutlinedTextField(
                     value = query,
@@ -306,9 +308,9 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         // Con muchas pestañas, se deslizan para que no se corten.
                         if (tabs.size > 4) ScrollableTabRow(
                             selectedTabIndex = selected, edgePadding = 8.dp,
-                            containerColor = Color.Transparent, divider = {},
+                            containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {},
                         ) { tabContent() }
-                        else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, divider = {}) { tabContent() }
+                        else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) { tabContent() }
                     }
                     IconButton(onClick = { showPrefs = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")

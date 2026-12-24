@@ -102,7 +102,7 @@ object Look {
 }
 
 private val Violet = Color(0xFFB79CFF)
-private val BgNormal = Color(0xFF141022)
+private val BgNormal = Color(0xFF241C42)
 
 private fun normalScheme(song: Color?): ColorScheme {
     val accent = song ?: Violet
@@ -114,20 +114,20 @@ private fun normalScheme(song: Color?): ColorScheme {
         primaryContainer = tint(Color(0xFF3A2F66), 0.25f),
         onPrimaryContainer = Color.White,
         secondary = lerp(accent, Color.White, 0.3f),
-        secondaryContainer = tint(Color(0xFF2E2650), 0.18f),
+        secondaryContainer = tint(Color(0xFF3C3268), 0.18f),
         onSecondaryContainer = Color.White,
         tertiary = Color(0xFFFFB4A8),
         background = tint(BgNormal, 0.08f),
         onBackground = Color(0xFFF1EDFA),
         surface = tint(BgNormal, 0.08f),
         onSurface = Color(0xFFF1EDFA),
-        surfaceVariant = tint(Color(0xFF2A2342), 0.12f),
-        onSurfaceVariant = Color(0xFFC3BADB),
-        surfaceContainerLowest = tint(Color(0xFF0F0B1A), 0.06f),
-        surfaceContainerLow = tint(Color(0xFF1A1530), 0.08f),
-        surfaceContainer = tint(Color(0xFF1F1A36), 0.10f),
-        surfaceContainerHigh = tint(Color(0xFF26203F), 0.12f),
-        surfaceContainerHighest = tint(Color(0xFF2E2749), 0.14f),
+        surfaceVariant = tint(Color(0xFF362D57), 0.12f),
+        onSurfaceVariant = Color(0xFFD2CAE8),
+        surfaceContainerLowest = tint(Color(0xFF1C1535), 0.06f),
+        surfaceContainerLow = tint(Color(0xFF2A2249), 0.08f),
+        surfaceContainer = tint(Color(0xFF2F2650), 0.10f),
+        surfaceContainerHigh = tint(Color(0xFF372D5C), 0.12f),
+        surfaceContainerHighest = tint(Color(0xFF403567), 0.14f),
         outline = Color(0xFF6E6588),
         outlineVariant = Color(0xFF3A3352),
     )
@@ -210,7 +210,7 @@ fun EcoTheme(content: @Composable () -> Unit) {
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     val glow by animateColorAsState(
-        if (Look.mode == ThemeMode.NORMAL) (Look.songColor ?: Violet).copy(alpha = 0.22f) else Color.Transparent,
+        if (Look.mode == ThemeMode.NORMAL) (Look.songColor ?: Violet).copy(alpha = 0.30f) else Color.Transparent,
         tween(900), label = "brillo",
     )
     Box(
