@@ -55,10 +55,10 @@ enum class ThemeMode(val title: String, val description: String) {
 
 /** Los colores para elegir en el modo Normal (fondo bien clarito + color principal). */
 enum class Palette(val title: String, val bg: Color, val container: Color, val high: Color, val primary: Color) {
-    VIOLETA("Violeta", Color(0xFFF3EEFC), Color(0xFFE6DCF8), Color(0xFFDCD0F4), Color(0xFF5B3FD1)),
-    CELESTE("Celeste", Color(0xFFEDF5FC), Color(0xFFDBE9F7), Color(0xFFCFE1F4), Color(0xFF1F6FB2)),
-    MENTA("Menta", Color(0xFFECF7F1), Color(0xFFD7EEE2), Color(0xFFCAE7D8), Color(0xFF1E7A55)),
-    DURAZNO("Durazno", Color(0xFFFDF1EA), Color(0xFFF8E0D2), Color(0xFFF4D4C2), Color(0xFFB5502B)),
+    VIOLETA("Violeta", Color(0xFFEEE7FA), Color(0xFFDFD3F5), Color(0xFFD3C4F0), Color(0xFF5B3FD1)),
+    CELESTE("Celeste", Color(0xFFE6F0FA), Color(0xFFD2E4F5), Color(0xFFC4DAF1), Color(0xFF1F6FB2)),
+    MENTA("Menta", Color(0xFFE4F3EB), Color(0xFFCDE9DA), Color(0xFFBFE2CF), Color(0xFF1E7A55)),
+    DURAZNO("Durazno", Color(0xFFFBEAE0), Color(0xFFF5D6C5), Color(0xFFF0C9B4), Color(0xFFB5502B)),
 }
 
 /** Estado visual compartido: el modo elegido y el color de la carátula que suena. */
@@ -240,7 +240,11 @@ fun EcoTheme(content: @Composable () -> Unit) {
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     val glow by animateColorAsState(
-        if (Look.mode == ThemeMode.NORMAL) (Look.songColor ?: Look.palette.primary).copy(alpha = 0.22f) else Color.Transparent,
+        // La cabecera lleva el color elegido; la carátula que suena solo le da un toque.
+        if (Look.mode == ThemeMode.NORMAL) Look.palette.let { p ->
+            val base = lerp(p.high, p.primary, 0.18f)
+            Look.songColor?.let { lerp(base, it, 0.2f) } ?: base
+        } else Color.Transparent,
         tween(900), label = "brillo",
     )
     Box(
