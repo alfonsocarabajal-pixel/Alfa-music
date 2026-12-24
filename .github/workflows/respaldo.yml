@@ -1,0 +1,36 @@
+name: Copia de seguridad
+
+on:
+  schedule:
+    - cron: "37 7 * * *"   # todos los días 04:37 (Uruguay)
+  push:
+    branches: [respaldar]
+
+permissions:
+  contents: write
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copiar y cifrar
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          pip install -q google-auth requests
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          python3 tools/respaldo.py
+          F="$(TZ=America/Montevideo date +%F).json.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in respaldo.json -out "/tmp/$F" -pass env:ALFA_KS_PASS
+          rm -f respaldo.json
+          git config user.name github-actions; git config user.email actions@github.com
+          if git fetch -q origin respaldos 2>/dev/null; then git checkout -q -B respaldos origin/respaldos; else git checkout -q --orphan respaldos; git rm -rfq .; fi
+          mkdir -p copias; cp "/tmp/$F" "copias/$F"
+          # Se guardan los últimos 30 días.
+          ls copias/*.json.enc | sort | head -n -30 | xargs -r git rm -q
+          git add copias; git commit -qm "Copia de seguridad $F" || true
+          git push -q origin respaldos
