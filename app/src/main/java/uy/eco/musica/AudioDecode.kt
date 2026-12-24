@@ -49,7 +49,7 @@ object AudioDecode {
             var inputDone = false
             var outputDone = false
 
-            while (!outputDone && !down.full) {
+            while (!outputDone && !down!!.full) {
                 if (System.currentTimeMillis() - start > wallLimitMs) break
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
@@ -74,7 +74,7 @@ object AudioDecode {
                         floatPcm = f.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
                             f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                         val rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        if (down.seconds == 0f) down = Downsampler(rate, maxSec)
+                        if (down!!.seconds == 0f) down = Downsampler(rate, maxSec)
                     }
                     outIdx >= 0 -> {
                         val out = codec.getOutputBuffer(outIdx)!!.order(ByteOrder.nativeOrder())

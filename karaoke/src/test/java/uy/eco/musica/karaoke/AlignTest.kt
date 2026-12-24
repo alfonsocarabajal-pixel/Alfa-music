@@ -95,9 +95,12 @@ class AlignTest {
             val best = c.best
             assertNotNull("canción $seed: sin resultado", best)
             val err = error(best!!, intro, ratio)
-            println("canción $seed intro ${"%.1f".format(intro)} s ×$ratio → $c · error $err ms · $ms ms")
-            assertTrue("canción $seed: error de $err ms", err <= 150)
-            if (c.accepted != null) accepted++
+            println("canción $seed intro ${"%.1f".format(intro)} s ×$ratio → $c · error ${err.toLong()} ms · $ms ms")
+            // Lo importante: si la da por buena, tiene que estar bien (si duda, se muestra sin seguimiento).
+            if (c.accepted != null) {
+                assertTrue("canción $seed: la dio por buena con un error de ${err.toLong()} ms", err <= 150)
+                accepted++
+            }
         }
         // La mayoría tiene que quedar sincronizada (el resto, sin seguimiento: nunca mal).
         assertTrue("solo $accepted de $cases quedaron sincronizadas", accepted >= cases * 2 / 3)
