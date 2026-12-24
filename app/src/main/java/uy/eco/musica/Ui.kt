@@ -1,5 +1,8 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AssistChip
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.Color
@@ -104,7 +107,10 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>("Buscá una canción o un artista") }
-    var showQueue by rememberSaveable { mutableStateOf(false) }
+    // Pestaña Música: muestra la cola; al buscar, los resultados toman su lugar hasta volver.
+    var showResults by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var recent by remember { mutableStateOf(RecentSearches.load(context)) }
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Buscar, 1 = Playlists, 2 = Invitaciones
     var openPlaylist by rememberSaveable { mutableStateOf<String?>(null) }
     var showSave by remember { mutableStateOf(false) }
@@ -135,7 +141,8 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     LaunchedEffect(ui.queue.isNotEmpty()) {
         if (!autoOpened && ui.queue.isNotEmpty()) {
             autoOpened = true
-            showQueue = true
+            tab = 0
+            showResults = false
         }
     }
 
@@ -145,11 +152,10 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         val r = navRequest ?: return@LaunchedEffect
         Nav.request.value = null
         autoOpened = true // no tapar la pestaña pedida con la cola
-        if (r == Nav.QUEUE) showQueue = true
+        if (r == Nav.QUEUE) { tab = 0; showResults = false }
         else {
             tab = r
             openPlaylist = null
-            showQueue = false
         }
     }
 
@@ -171,10 +177,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         if (q.isEmpty()) return
         query = q
         lastSearched = q
+        showResults = true
+        recent = RecentSearches.add(context, q)
         suggestions = emptyList()
         focusManager.clearFocus()
         keyboard?.hide()
-        showQueue = false
         tab = 0
         loading = true
         message = null
@@ -195,13 +202,13 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     }
 
     BackHandler(enabled = focused && suggestions.isNotEmpty()) { focusManager.clearFocus() }
-    BackHandler(enabled = showQueue) { showQueue = false }
-    BackHandler(enabled = !showQueue && tab == 1 && openPlaylist != null) { openPlaylist = null }
+    BackHandler(enabled = tab == 0 && showResults) { showResults = false }
+    BackHandler(enabled = tab == 1 && openPlaylist != null) { openPlaylist = null }
 
     // Las pestañas, en el orden en que se ven (también para deslizar el dedo entre ellas).
     // 0 = Buscar, 1 = Playlists, 4 = Radios, 3 = Karaoke, 2 = Invitaciones (solo admin)
     val tabs = buildList {
-        add(0 to "Buscar")
+        add(0 to "Música")
         add(1 to "Playlists")
         add(4 to "Radios")
         add(3 to "Karaoke")
@@ -233,6 +240,14 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                 )
 
                 else -> LazyColumn(Modifier.fillMaxSize()) {
+                    if (ui.queue.isNotEmpty()) item {
+                        AssistChip(
+                            onClick = { showResults = false },
+                            label = { Text("Volver a la cola (${ui.queue.size})") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
+                            modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+                        )
+                    }
                     items(results, key = { it.id }) { song ->
                         SongRow(
                             thumb = song.thumb,
@@ -280,7 +295,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = ""; lastSearched = "" }) {
+                            IconButton(onClick = { query = ""; lastSearched = ""; showResults = false }) {
                                 Icon(Icons.Default.Close, contentDescription = "Borrar")
                             }
                         }
@@ -292,11 +307,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                 val tabContent: @Composable () -> Unit = {
                     tabs.forEach { (id, label) ->
                         Tab(
-                            selected = !showQueue && tab == id,
+                            selected = tab == id,
                             onClick = {
-                                if (id == 1 && tab == 1 && !showQueue) openPlaylist = null
+                                if (id == 1 && tab == 1) openPlaylist = null
+                                if (id == 0 && tab == 0) showResults = false // tocarla de nuevo vuelve a la cola
                                 tab = id
-                                showQueue = false
                             },
                             text = { Text(label, maxLines = 1) },
                         )
@@ -323,7 +338,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         },
         bottomBar = {
             if (ui.current != null) {
-                MiniPlayer(ui, queueOpen = showQueue, onQueue = { showQueue = !showQueue }, onOpen = { nowPlaying = true })
+                MiniPlayer(ui, onOpen = { nowPlaying = true })
             }
         },
     ) { padding ->
@@ -337,7 +352,6 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                     options = suggestions,
                     onPick = { search(it) },
                 )
-                showQueue -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd)
                 else -> HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { tabs[it].first }) { page ->
                     Box(Modifier.fillMaxSize()) {
                         when (tabs[page].first) {
@@ -355,7 +369,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                                 )
                                 else PlaylistDetail(id, lists, ui, access, onBack = { openPlaylist = null }, notify = notify)
                             }
-                            else -> SearchResults()
+                            else -> when {
+                                showResults || loading -> SearchResults()
+                                ui.queue.isNotEmpty() -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd)
+                                else -> RecentList(recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() })
+                            }
                         }
                     }
                 }
@@ -364,7 +382,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     }
 
     // Pantallas grandes, encima de todo.
-    if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; showQueue = true })
+    if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; tab = 0; showResults = false })
     if (Look.karaokeFull && ui.current?.karaokeQuery != null) KaraokeFullScreen(ui)
     } // AppBackground
 
@@ -531,7 +549,7 @@ internal fun SongRow(
 }
 
 @Composable
-private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit, onOpen: () -> Unit) {
+private fun MiniPlayer(ui: PlayerUi, onOpen: () -> Unit) {
     val item = ui.current ?: return
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -597,14 +615,6 @@ private fun MiniPlayer(ui: PlayerUi, queueOpen: Boolean, onQueue: () -> Unit, on
                 IconButton(onClick = { ui.next() }) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
                 }
-                IconButton(onClick = onQueue) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = "Cola",
-                        tint = if (queueOpen) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
             }
         }
     }
@@ -622,7 +632,7 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (ui.loadedName.isNotBlank()) ui.loadedName else "Cola",
+                        if (ui.loadedName.isNotBlank()) ui.loadedName else "Tu cola",
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -745,3 +755,55 @@ internal fun Thumb(url: String?, size: Dp, placeholder: Boolean = true) {
 
 internal fun formatTime(seconds: Long): String =
     if (seconds <= 0) "" else "%d:%02d".format(seconds / 60, seconds % 60)
+
+/** Las últimas búsquedas (para cuando la cola está vacía). */
+internal object RecentSearches {
+    private const val MAX = 8
+    private fun sp(c: android.content.Context) = c.applicationContext.getSharedPreferences("alfa", android.content.Context.MODE_PRIVATE)
+
+    fun load(c: android.content.Context): List<String> =
+        sp(c).getString("busquedas", "").orEmpty().split("\n").filter { it.isNotBlank() }
+
+    fun add(c: android.content.Context, q: String): List<String> {
+        val list = (listOf(q) + load(c).filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+        sp(c).edit().putString("busquedas", list.joinToString("\n")).apply()
+        return list
+    }
+
+    fun clear(c: android.content.Context) = sp(c).edit().remove("busquedas").apply()
+}
+
+@Composable
+private fun RecentList(recent: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
+    if (recent.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                "Buscá una canción o un artista",
+                modifier = Modifier.padding(32.dp),
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Últimas búsquedas", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text("Borrar") }
+            }
+        }
+        items(recent) { q ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onPick(q) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(q, modifier = Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
