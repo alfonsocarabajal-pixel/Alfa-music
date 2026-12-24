@@ -14,9 +14,8 @@
 El usuario pidió no generar versiones por cambios chicos: se suben a `main` con `[skip ci]` y se publican junto con el próximo cambio que sí genere versión.
 **Ojo:** la revisión diaria publica sola cuando sale un extractor nuevo, y esa versión incluye todo lo que esté en `main`. Avisarle al usuario qué cambios pendientes van a salir así.
 - **Playlists por persona** (reemplaza los grupos): app lista y probada en `prueba`, sin publicar. Orden para salir:
-  1. El usuario pega las reglas nuevas (usuarios, cuentas, listas, oficiales) — la compilación avisa si faltan.
-  2. Correr la mudanza (rama `mudanza-listas`; `mudanza-listas-prueba` es el ensayo sin escribir).
-  3. Publicar la versión. 4. Tras 1–2 semanas, correr la mudanza otra vez (actualiza cambios hechos con versiones viejas) y cerrar los grupos con el aviso.
+  1. ✔ Reglas nuevas pegadas (24/12). 2. ✔ Mudanza hecha (24/12: 12 personas, 12 compartidas, 2 de Alfa Music).
+  3. Publicar la versión cuando el usuario diga (antes, volver a correr `mudanza-listas` para pasar cambios recientes de los grupos). 4. Tras 1–2 semanas, correr la mudanza otra vez (actualiza cambios hechos con versiones viejas) y cerrar los grupos con el aviso.
 - «Fechas especiales» (Especial.kt / EspecialUi.kt) ya está en la app. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha.
 - Regla de `errores` pegada en Firebase el 11/12 (la compilación la verifica).
 - Mudanza del grupo principal (11/12): sus playlists pasaron a `equipos/principal/playlists`. La ubicación vieja (`grupos/G/playlists`) se vació el 11/12: solo tiene la playlist «⚠️ TU APP ESTÁ VIEJA» para las versiones viejas.
