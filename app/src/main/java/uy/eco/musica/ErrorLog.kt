@@ -80,7 +80,7 @@ object ErrorLog {
             .put("version", JSONObject().put("integerValue", BuildConfig.VERSION_CODE.toString()))
             .put("fecha", JSONObject().put("integerValue", now.toString()))
             .put("tipo", str(kind.take(40)))
-            .put("detalle", str(detail.take(MAX_DETAIL)))
+            .put("detalle", str((detail + " · motor " + MotorHost.description).take(MAX_DETAIL)))
         scope.launch {
             runCatching {
                 Cloud.http("POST", Cloud.API + path, JSONObject().put("fields", fields).toString())

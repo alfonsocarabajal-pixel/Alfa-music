@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -87,6 +88,20 @@ fun ActivationScreen(access: Access, notice: String?, onActivated: () -> Unit) {
     var error by remember { mutableStateOf(notice) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+
+    /** Busca un código de invitación (como LUNA27) en lo copiado (por ejemplo, el mensaje de WhatsApp). */
+    fun fromClipboard(): String? = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+        Regex("\\b(${Access.WORDS.joinToString("|")})(\\d{2})\\b").find(text.uppercase())?.value
+    }.getOrNull()
+
+    // Si copiaron el mensaje de la invitación antes de abrir la app, el código se completa solo.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(600) // Android solo deja leer lo copiado con la app en primer plano
+        if (input.isBlank()) fromClipboard()?.let { input = it }
+    }
 
     fun submit() {
         if (input.isBlank() || busy) return
@@ -132,6 +147,12 @@ fun ActivationScreen(access: Access, notice: String?, onActivated: () -> Unit) {
                 value = input,
                 onValueChange = { input = it.uppercase().take(30) },
                 placeholder = { Text("Ej.: LUNA27") },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val c = fromClipboard()
+                        if (c != null) input = c else error = "No encontré un código en lo que copiaste. Copiá el mensaje de la invitación y tocá de nuevo."
+                    }) { Icon(Icons.Default.ContentPaste, contentDescription = "Pegar el código del mensaje") }
+                },
                 singleLine = true,
                 enabled = !busy,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
@@ -203,7 +224,7 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Invitaciones", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Solo vos ves esta pestaña",
+                    "Solo vos ves esta pestaña · motor ${MotorHost.description.ifBlank { "sin cargar" }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -476,7 +497,7 @@ private fun status(inv: Invite): String {
 
 private fun share(context: Context, inv: Invite) {
     val text = "Te invito a Alfa Music 🎵\n\n1. Descargá la app: $DOWNLOAD_LINK\n" +
-        "2. Al abrirla, ingresá este código: ${inv.pretty}\n\n(Sirve para un solo teléfono)"
+        "2. Copiá este mensaje y abrí la app: el código ${inv.pretty} se completa solo.\n\n(Sirve para un solo teléfono)"
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, "Compartir invitación").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
