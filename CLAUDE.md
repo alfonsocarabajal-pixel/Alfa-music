@@ -17,7 +17,11 @@ El usuario pidió no generar versiones por cambios chicos: se suben a `main` con
   1. ✔ Reglas nuevas pegadas (24/12). 2. ✔ Mudanza hecha (24/12: 12 personas, 12 compartidas, 2 de Alfa Music).
   3. Publicar la versión cuando el usuario diga (antes, volver a correr `mudanza-listas` para pasar cambios recientes de los grupos). 4. Tras 1–2 semanas, correr la mudanza otra vez (actualiza cambios hechos con versiones viejas) y cerrar los grupos con el aviso.
 - Widget de pantalla de inicio (Widget.kt: controles + última playlist, último tema y radio —la última usada o una FM sugerida del día—) y accesos rápidos del ícono (Mis playlists, Radios, Karaoke si tiene permiso): listos, salen con la versión grande.
-- Karaoke con sugerencias y letra sincronizada automáticamente (KaraokeSync.kt): sale con la versión grande.
+- Karaoke con sugerencias y letra sincronizada automáticamente: sale con la versión grande.
+  - Lógica en el módulo JVM `karaoke` (Analysis/Align/RangeFetch, sin Android, reutilizable en escritorio); en la app: KaraokeSync.kt, AudioDecode.kt.
+  - Compara acordes (chroma) + ajuste fino por golpes; acepta si es muy clara o si las dos mitades coinciden. Busca la original entre todas las ediciones de LRCLIB.
+  - Memoria compartida en Firebase `grupos/G/karaoke/{videoId}` (regla publicada el 24/12) con `detalle` de cada intento. Leerla: push a la rama `leer-karaoke` → rama `datos-karaoke` (cifrado con ALFA_KS_PASS).
+  - La prueba con canciones reales (`probar-karaoke`) no sirve desde GitHub: YouTube bloquea esas IP. Ajustar con los `detalle` de los teléfonos.
 - Próximo proyecto (después de esta etapa): app de escritorio para Windows que reutilice el motor (módulo JVM `motor-api`/`motor`), Firebase y el contenido remoto. Tenerlo en cuenta: la lógica nueva conviene dejarla fuera de las pantallas de Android cuando se pueda.
 - «Fechas especiales» (Especial.kt / EspecialUi.kt) ya está en la app. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha.
 - Regla de `errores` pegada en Firebase el 11/12 (la compilación la verifica).
