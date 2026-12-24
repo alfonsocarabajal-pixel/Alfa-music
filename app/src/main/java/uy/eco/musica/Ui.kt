@@ -294,6 +294,10 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                     shape = RoundedCornerShape(28.dp),
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
+                        // 24 y 25 de diciembre: arbolito de Navidad (tocalo).
+                        if (query.isEmpty() && isChristmas()) {
+                            ChristmasTree(onClick = { notify("¡Feliz Navidad! 🎄 Que la pases lindo con buena música.") })
+                        }
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = ""; lastSearched = ""; showResults = false }) {
                                 Icon(Icons.Default.Close, contentDescription = "Borrar")

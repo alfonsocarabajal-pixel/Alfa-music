@@ -33,7 +33,7 @@
                 android:background="@drawable/widget_art_bg"
                 android:clipToOutline="true"
                 android:contentDescription="Abrir la cola"
-                android:scaleType="centerCrop"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_w_logo" />
             <LinearLayout
                 android:id="@+id/w_info"

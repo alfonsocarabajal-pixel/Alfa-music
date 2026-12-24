@@ -171,11 +171,12 @@ object Widget {
         if (bitmap != null && isStation) {
             // Logo de radio: cuadrado con esquinas redondeadas (fondo blanco por si es transparente).
             v.setImageViewBitmap(R.id.w_art, rounded(bitmap, whiteBehind = true))
-            v.setInt(R.id.w_art, "setBackgroundResource", R.drawable.widget_logo_radio_bg)
+            v.setInt(R.id.w_art, "setBackgroundResource", android.R.color.transparent)
             v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
         } else if (bitmap != null) {
             v.setImageViewBitmap(R.id.w_art, rounded(bitmap))
-            v.setInt(R.id.w_art, "setBackgroundResource", R.drawable.widget_art_bg)
+            // Sin fondo: la imagen ya trae sus esquinas redondeadas (si el lugar queda más ancho que alto, no se recorta).
+            v.setInt(R.id.w_art, "setBackgroundResource", android.R.color.transparent)
             v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
         } else {
             // Sin carátula: el logo, con un brillo que se funde con el fondo y la nota al medio.
