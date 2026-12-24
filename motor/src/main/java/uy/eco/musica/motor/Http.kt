@@ -1,4 +1,4 @@
-package uy.eco.musica
+package uy.eco.musica.motor
 
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request

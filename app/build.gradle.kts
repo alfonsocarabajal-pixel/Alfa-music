@@ -6,10 +6,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// La compilación automática pasa la versión más reciente del extractor.
-// Si no se pasa nada, se usa esta.
-val npeVersion = (project.findProperty("npeVersion") as String?)
-    ?.takeIf { it.isNotBlank() && it != "null" } ?: "v0.27.2"
 
 android {
     namespace = "uy.eco.musica"
@@ -96,8 +92,8 @@ kotlin {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
 
-    // Búsqueda y obtención del audio de YouTube / YouTube Music
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:$npeVersion")
+    // Contrato con el «motor» (el extractor de YouTube va aparte y se actualiza solo).
+    implementation(project(":motor-api"))
 
     // Reproductor y sesión multimedia (notificación, pantalla bloqueada, auriculares)
     val media3 = "1.6.1"
@@ -117,3 +113,16 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+// El motor incluido en la app (el que se usa hasta que se descargue uno más nuevo).
+val motorAssets = layout.buildDirectory.dir("generated/motorAssets")
+val copyMotor by tasks.registering(Copy::class) {
+    dependsOn(":motor:motorDex")
+    from(project(":motor").layout.buildDirectory.dir("motor")) {
+        include("motor.jar", "motor-version.txt")
+    }
+    into(motorAssets.map { it.dir("motor") })
+}
+android.sourceSets["main"].assets.srcDir(motorAssets)
+tasks.named("preBuild") { dependsOn(copyMotor) }
+
