@@ -6,6 +6,8 @@ on:
     paths-ignore:              # las listas de temas no cambian la app: no generan versión nueva
       - "listas/**"
       - "tools/**"
+      - "contenido/**"
+      - "firestore.rules"
   workflow_dispatch: {}        # botón "Run workflow": compila y publica siempre
   schedule:
     - cron: "15 9 * * *"       # todos los días 06:15 (Uruguay): prueba el motor contra YouTube y publica uno nuevo si salió extractor nuevo

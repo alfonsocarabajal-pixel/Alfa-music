@@ -337,7 +337,8 @@ private fun UpdateBanner() {
         note = null
         progress = 0f
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
+            // Si ya se descargó sola en segundo plano, se instala enseguida.
+            val file = Updater.ready(context)?.second ?: withContext(Dispatchers.IO) {
                 runCatching { Updater.download(context, r) { p -> progress = p } }
                     .onFailure { ErrorLog.report("Actualizar", "Descarga v${r.version} · ${ErrorLog.describe(it)}") }
                     .getOrNull()
@@ -346,10 +347,10 @@ private fun UpdateBanner() {
             if (file == null) {
                 note = "No se pudo descargar. Revisá la conexión y probá de nuevo."
             } else {
-                val opened = runCatching { Updater.openInstaller(context, file) }
-                    .onFailure { ErrorLog.report("Actualizar", "Abrir instalador v${r.version} · ${ErrorLog.describe(it)}") }
+                val opened = runCatching { withContext(Dispatchers.IO) { Updater.install(context.applicationContext, file) } }
+                    .onFailure { ErrorLog.report("Actualizar", "Instalar v${r.version} · ${ErrorLog.describe(it)}") }
                     .isSuccess
-                note = if (opened) "Tocá «Instalar» en la pantalla de Android. Si se cerró sin instalar, volvé a tocar Actualizar."
+                note = if (opened) "Instalando… Si Android te pide confirmar, tocá «Actualizar» o «Instalar»."
                 else "No se pudo abrir el instalador. Instalala desde el link de descarga."
             }
         }

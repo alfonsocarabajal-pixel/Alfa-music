@@ -62,8 +62,14 @@ object Stations {
         cache ?: load(context).also { cache = it }
     }
 
-    private fun load(context: Context): List<Station> = runCatching {
-        val text = context.applicationContext.assets.open("emisoras.json").bufferedReader().use { it.readText() }
+    /** Llegó una lista nueva de radios desde Firebase: se recarga la próxima vez. */
+    fun reset() { cache = null }
+
+    private fun load(context: Context): List<Station> =
+        Content.cachedStations(context)?.let { parse(it) }?.takeIf { it.isNotEmpty() }
+            ?: parse(context.applicationContext.assets.open("emisoras.json").bufferedReader().use { it.readText() })
+
+    private fun parse(text: String): List<Station> = runCatching {
         val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)

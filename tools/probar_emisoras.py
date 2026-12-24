@@ -1,9 +1,9 @@
 """Prueba que cada emisora precargada (app/src/main/assets/emisoras.json) esté transmitiendo.
 No frena la compilación: deja un aviso por cada emisora que no responde."""
-import json, urllib.request, concurrent.futures as cf
+import json, sys, urllib.request, concurrent.futures as cf
 
 UA = {"User-Agent": "ExoPlayerLib/2.19.1", "Icy-MetaData": "0"}
-st = json.load(open("app/src/main/assets/emisoras.json", encoding="utf-8"))
+st = json.load(open(sys.argv[1] if len(sys.argv) > 1 else "contenido/radios.json", encoding="utf-8"))
 
 def probe(s):
     try:

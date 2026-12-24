@@ -1,0 +1,25 @@
+name: Contenido (saludos y radios)
+
+on:
+  push:
+    branches: [main, publicar-contenido]
+    paths: ["contenido/**", "tools/publicar_contenido.py", ".github/workflows/contenido.yml"]
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publicar en Firebase
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          pip install -q google-auth requests
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          python3 tools/publicar_contenido.py
+      - name: Probar las radios (solo avisa)
+        continue-on-error: true
+        run: python3 tools/probar_emisoras.py contenido/radios.json

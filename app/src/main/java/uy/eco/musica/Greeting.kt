@@ -49,6 +49,17 @@ object Greetings {
     private fun pick(vararg options: Greeting) = options.random()
 
     /**
+     * Saludos que llegan desde Firebase (sin actualizar la app), por situación. En los textos,
+     * {nombre} se reemplaza por el nombre. Si no hay para una situación, se usan los de la app.
+     */
+    @Volatile var remote: Map<String, List<Greeting>> = emptyMap()
+
+    private fun pickIn(key: String, n: String, vararg defaults: Greeting): Greeting =
+        remote[key]?.takeIf { it.isNotEmpty() }?.random()
+            ?.let { it.copy(title = it.title.replace("{nombre}", n), line = it.line.replace("{nombre}", n)) }
+            ?: defaults.random()
+
+    /**
      * Elige el saludo. Prioridad: primera vez → tiempo sin entrar → diciembre / fin de semana /
      * domingo (a veces, para que no se repita siempre) → ya entró hoy → hora del día.
      */
@@ -65,7 +76,7 @@ object Greetings {
         val diciembre = Greeting("ESTO ES DICIEMBRE PAPÁ!", "🍾 Preparate, $n, que se viene con todo 🎆", special = true)
 
         return when {
-            lastVisit <= 0 -> pick(
+            lastVisit <= 0 -> pickIn("primera", n, 
                 Greeting("¡$n ESTÁ EN LA CASA!", "Bienvenido a la banda. Dale play 🎶"),
                 Greeting("¡LLEGÓ $n Y SE ARMÓ! 🎉", "Ya sos de la casa, no hay vuelta atrás"),
                 Greeting("$n, BIENVENIDO AL VIP 😎", "Acá entra solo gente con buen gusto"),
@@ -73,7 +84,7 @@ object Greetings {
                 Greeting("$n, ESTO QUEDA ENTRE NOS 🤫", "Música gratis y sin anuncios. No le cuentes a cualquiera"),
                 Greeting("¡AL FIN, $n!", "Te estábamos esperando para arrancar la joda"),
             )
-            days >= 7 -> pick(
+            days >= 7 -> pickIn("semana", n, 
                 Greeting("$n, ¿DÓNDE ANDABAS?", "Te guardamos el lugar en la pista"),
                 Greeting("¡APARECIÓ $n! 🙌", "Pensábamos que te habías pasado a Spotify 😅"),
                 Greeting("¡$n, TE HICISTE DESEAR! 😏", "Tanto misterio para volver igual"),
@@ -82,7 +93,7 @@ object Greetings {
                 Greeting("$n, NO NOS HAGAS ESTO 😢", "Tres días sin vos es mucho"),
                 Greeting("¡QUÉ ALEGRÍA, $n!", "Ya te estábamos por mandar un audio"),
             )
-            days >= 3 -> pick(
+            days >= 3 -> pickIn("dias", n, 
                 Greeting("¡VOLVISTE, $n!", "La música te extrañaba"),
                 Greeting("$n, ¿TE SECUESTRARON? 👀", "Parpadeá dos veces si estás bien"),
                 Greeting("¡MIRÁ QUIÉN SE ACORDÓ!", "$n, ya íbamos a hacer la denuncia"),
@@ -91,8 +102,8 @@ object Greetings {
                 Greeting("$n, ¿TE MUDASTE?", "Tu lugar en la pista sigue libre, eh"),
             )
             // En diciembre, el cartel especial puede salir en cualquier situación (salvo la primera vez).
-            month == Calendar.DECEMBER && Math.random() < 0.3 -> diciembre
-            month == Calendar.DECEMBER && coin -> pick(
+            month == Calendar.DECEMBER && Math.random() < 0.3 -> pickIn("diciembre_especial", n, diciembre)
+            month == Calendar.DECEMBER && coin -> pickIn("diciembre", n, 
                 diciembre,
                 Greeting("$n, ¿YA SE DECRETÓ LA BAJADA? 🕺", "Mientras tanto, calentamos acá"),
                 Greeting("$n, DICIEMBRE NO PERDONA 🍾", "Hígado listo, playlist también"),
@@ -101,7 +112,7 @@ object Greetings {
                 Greeting("¡$n, ESTE AÑO SE BAILA! 🕺", "Que no te agarre el brindis sin playlist"),
                 Greeting("$n, ¿YA ARMASTE LA DE AÑO NUEVO?", "Que la abuela también baile"),
             )
-            ((dow == Calendar.FRIDAY && hour >= 20) || dow == Calendar.SATURDAY) && coin -> pick(
+            ((dow == Calendar.FRIDAY && hour >= 20) || dow == Calendar.SATURDAY) && coin -> pickIn("finde", n, 
                 Greeting("¡$n, ES FINDE! 🔥", "El cuerpo lo sabe"),
                 Greeting("¡$n, HOY NO SE DUERME! 🔥", "Avisá en casa que llegás tarde"),
                 Greeting("¿PREVIA, $n? 🍻", "La música ya está, vos traé el hielo"),
@@ -109,7 +120,7 @@ object Greetings {
                 Greeting("¡SE PICÓ, $n!", "Hoy se sale, después vemos"),
                 Greeting("$n, HOY TE QUEREMOS VER BAILAR 💃", "Y no vale hacerse el tímido"),
             )
-            dow == Calendar.SUNDAY && coin -> pick(
+            dow == Calendar.SUNDAY && coin -> pickIn("domingo", n, 
                 Greeting("DOMINGO, $n", "Ritmo tranqui y mate en mano"),
                 Greeting("DOMINGO, $n 😴", "¿Resaca o santidad? No juzgamos"),
                 Greeting("$n, ¿ASADO Y MÚSICA? 🥩", "El fuego lo prendés vos"),
@@ -117,7 +128,7 @@ object Greetings {
                 Greeting("$n, ¿CÓMO TERMINÓ ANOCHE? 👀", "Contá, que acá no sale nada"),
                 Greeting("DOMINGO DE RECUPERACIÓN, $n", "Volumen bajito, que todavía duele"),
             )
-            sameDay -> pick(
+            sameDay -> pickIn("hoy", n, 
                 Greeting("OTRA VEZ POR ACÁ, $n 😎", "¿No podés parar, eh?"),
                 Greeting("¡$n, OTRA VEZ! 😂", "Admitilo: no podés vivir sin nosotros"),
                 Greeting("¿VOLVISTE, $n?", "Sabíamos que no aguantabas"),
@@ -125,7 +136,7 @@ object Greetings {
                 Greeting("¡TE ENGANCHASTE, $n!", "Tranqui, es la mejor adicción"),
                 Greeting("$n, ¿TE OLVIDASTE ALGO?", "Ah no, era el temazo de recién"),
             )
-            hour < 6 -> pick(
+            hour < 6 -> pickIn("madrugada", n, 
                 Greeting("HOLA $n 🌙", "¿Insomnio o after? Acá hay música para los dos"),
                 Greeting("$n, ¿TODAVÍA DESPIERTO?", "La noche es larga, que el ritmo no pare"),
                 Greeting("$n, ¿QUÉ HACÉS DESPIERTO? 🦉", "No preguntamos con quién"),
@@ -134,7 +145,7 @@ object Greetings {
                 Greeting("¿NO PODÉS DORMIR, $n?", "Un lentito y a la cama"),
                 Greeting("$n, LA NOCHE ES JOVEN 😏", "Vos no tanto, pero bueno"),
             )
-            hour < 12 -> pick(
+            hour < 12 -> pickIn("manana", n, 
                 Greeting("BUEN DÍA, $n ☀️", "¿Mate y música? Arrancamos"),
                 Greeting("ARRIBA, $n", "Que el día no se escucha solo"),
                 Greeting("¡BUEN DÍA, $n! ☕", "Primero la música, después la gente"),
@@ -143,7 +154,7 @@ object Greetings {
                 Greeting("BUEN DÍA, $n ☀️", "Cara de dormido, pero con estilo"),
                 Greeting("$n, HOY VA A SER UN GRAN DÍA", "O por lo menos va a tener buena música"),
             )
-            hour < 15 -> pick(
+            hour < 15 -> pickIn("mediodia", n, 
                 Greeting("HOLA $n 🍝", "¿Qué suena con el almuerzo?"),
                 Greeting("¡$n, A COMER! 🍕", "Que la música vaya de postre"),
                 Greeting("$n, ¿SIESTA O CUMBIA?", "Se puede hacer las dos, eh"),
@@ -151,7 +162,7 @@ object Greetings {
                 Greeting("$n, MITAD DEL DÍA", "Ya hiciste bastante, date un gusto"),
                 Greeting("¡BUEN PROVECHO, $n!", "Mastique despacio y con ritmo"),
             )
-            hour < 20 -> pick(
+            hour < 20 -> pickIn("tarde", n, 
                 Greeting("BUENAS TARDES, $n", "Hora del repaso musical"),
                 Greeting("HOLA $n", "La tarde pide un temazo"),
                 Greeting("$n, ¿FALTA MUCHO PARA SALIR? ⏰", "Aguantá que te acompañamos"),
@@ -160,7 +171,7 @@ object Greetings {
                 Greeting("¡QUÉ HACÉS, $n!", "Dale que la tarde se pasa volando"),
                 Greeting("$n, ¿YA PENSASTE EN LA NOCHE? 😏", "Nosotros sí"),
             )
-            else -> pick(
+            else -> pickIn("noche", n, 
                 Greeting("BUENAS NOCHES, $n 🌃", "¿Armamos la previa?"),
                 Greeting("HOLA $n", "Bajamos las luces, subimos el volumen"),
                 Greeting("$n, ¿SALIDA O SILLÓN? 🛋️", "Tenemos música para las dos"),

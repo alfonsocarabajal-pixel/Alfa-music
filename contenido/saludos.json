@@ -1,0 +1,346 @@
+{
+ "primera": [
+  {
+   "titulo": "¡{nombre} ESTÁ EN LA CASA!",
+   "linea": "Bienvenido a la banda. Dale play 🎶"
+  },
+  {
+   "titulo": "¡LLEGÓ {nombre} Y SE ARMÓ! 🎉",
+   "linea": "Ya sos de la casa, no hay vuelta atrás"
+  },
+  {
+   "titulo": "{nombre}, BIENVENIDO AL VIP 😎",
+   "linea": "Acá entra solo gente con buen gusto"
+  },
+  {
+   "titulo": "¡ATENCIÓN, ENTRÓ {nombre}!",
+   "linea": "Bajen la cumbia que llegó el jefe… no, mentira, súbanla"
+  },
+  {
+   "titulo": "{nombre}, ESTO QUEDA ENTRE NOS 🤫",
+   "linea": "Música gratis y sin anuncios. No le cuentes a cualquiera"
+  },
+  {
+   "titulo": "¡AL FIN, {nombre}!",
+   "linea": "Te estábamos esperando para arrancar la joda"
+  }
+ ],
+ "semana": [
+  {
+   "titulo": "{nombre}, ¿DÓNDE ANDABAS?",
+   "linea": "Te guardamos el lugar en la pista"
+  },
+  {
+   "titulo": "¡APARECIÓ {nombre}! 🙌",
+   "linea": "Pensábamos que te habías pasado a Spotify 😅"
+  },
+  {
+   "titulo": "¡{nombre}, TE HICISTE DESEAR! 😏",
+   "linea": "Tanto misterio para volver igual"
+  },
+  {
+   "titulo": "{nombre}, ¿ANDABAS DE NOVIO?",
+   "linea": "Te perdiste unos temazos"
+  },
+  {
+   "titulo": "¡VOLVIÓ EL HIJO PRÓDIGO!",
+   "linea": "{nombre}, ponete al día que hay música nueva"
+  },
+  {
+   "titulo": "{nombre}, NO NOS HAGAS ESTO 😢",
+   "linea": "Tres días sin vos es mucho"
+  },
+  {
+   "titulo": "¡QUÉ ALEGRÍA, {nombre}!",
+   "linea": "Ya te estábamos por mandar un audio"
+  }
+ ],
+ "dias": [
+  {
+   "titulo": "¡VOLVISTE, {nombre}!",
+   "linea": "La música te extrañaba"
+  },
+  {
+   "titulo": "{nombre}, ¿TE SECUESTRARON? 👀",
+   "linea": "Parpadeá dos veces si estás bien"
+  },
+  {
+   "titulo": "¡MIRÁ QUIÉN SE ACORDÓ!",
+   "linea": "{nombre}, ya íbamos a hacer la denuncia"
+  },
+  {
+   "titulo": "{nombre}, ¿NOS ESTÁS GORREANDO? 😏",
+   "linea": "Decinos quién es esa otra app"
+  },
+  {
+   "titulo": "¡RESUCITÓ {nombre}! 🙏",
+   "linea": "Prendan una vela, que volvió"
+  },
+  {
+   "titulo": "{nombre}, ¿TE MUDASTE?",
+   "linea": "Tu lugar en la pista sigue libre, eh"
+  }
+ ],
+ "diciembre": [
+  {
+   "titulo": "ESTO ES DICIEMBRE PAPÁ!",
+   "linea": "🍾 Preparate, {nombre}, que se viene con todo 🎆",
+   "especial": true
+  },
+  {
+   "titulo": "{nombre}, ¿YA SE DECRETÓ LA BAJADA? 🕺",
+   "linea": "Mientras tanto, calentamos acá"
+  },
+  {
+   "titulo": "{nombre}, DICIEMBRE NO PERDONA 🍾",
+   "linea": "Hígado listo, playlist también"
+  },
+  {
+   "titulo": "¡SE VIENEN LAS FIESTAS, {nombre}! 🎄",
+   "linea": "¿Quién pone la música? Obvio que vos"
+  },
+  {
+   "titulo": "{nombre}, MODO DICIEMBRE ACTIVADO",
+   "linea": "Una despedida por día, mínimo"
+  },
+  {
+   "titulo": "¡{nombre}, ESTE AÑO SE BAILA! 🕺",
+   "linea": "Que no te agarre el brindis sin playlist"
+  },
+  {
+   "titulo": "{nombre}, ¿YA ARMASTE LA DE AÑO NUEVO?",
+   "linea": "Que la abuela también baile"
+  }
+ ],
+ "finde": [
+  {
+   "titulo": "¡{nombre}, ES FINDE! 🔥",
+   "linea": "El cuerpo lo sabe"
+  },
+  {
+   "titulo": "¡{nombre}, HOY NO SE DUERME! 🔥",
+   "linea": "Avisá en casa que llegás tarde"
+  },
+  {
+   "titulo": "¿PREVIA, {nombre}? 🍻",
+   "linea": "La música ya está, vos traé el hielo"
+  },
+  {
+   "titulo": "{nombre}, EL FINDE TE LLAMA 📞",
+   "linea": "¿Lo vas a dejar sonando?"
+  },
+  {
+   "titulo": "¡SE PICÓ, {nombre}!",
+   "linea": "Hoy se sale, después vemos"
+  },
+  {
+   "titulo": "{nombre}, HOY TE QUEREMOS VER BAILAR 💃",
+   "linea": "Y no vale hacerse el tímido"
+  }
+ ],
+ "domingo": [
+  {
+   "titulo": "DOMINGO, {nombre}",
+   "linea": "Ritmo tranqui y mate en mano"
+  },
+  {
+   "titulo": "DOMINGO, {nombre} 😴",
+   "linea": "¿Resaca o santidad? No juzgamos"
+  },
+  {
+   "titulo": "{nombre}, ¿ASADO Y MÚSICA? 🥩",
+   "linea": "El fuego lo prendés vos"
+  },
+  {
+   "titulo": "¡DOMINGUEANDO, {nombre}!",
+   "linea": "Sillón, mate y temazos"
+  },
+  {
+   "titulo": "{nombre}, ¿CÓMO TERMINÓ ANOCHE? 👀",
+   "linea": "Contá, que acá no sale nada"
+  },
+  {
+   "titulo": "DOMINGO DE RECUPERACIÓN, {nombre}",
+   "linea": "Volumen bajito, que todavía duele"
+  }
+ ],
+ "hoy": [
+  {
+   "titulo": "OTRA VEZ POR ACÁ, {nombre} 😎",
+   "linea": "¿No podés parar, eh?"
+  },
+  {
+   "titulo": "¡{nombre}, OTRA VEZ! 😂",
+   "linea": "Admitilo: no podés vivir sin nosotros"
+  },
+  {
+   "titulo": "¿VOLVISTE, {nombre}?",
+   "linea": "Sabíamos que no aguantabas"
+  },
+  {
+   "titulo": "{nombre}, ESTO YA ES AMOR ❤️",
+   "linea": "Y es correspondido"
+  },
+  {
+   "titulo": "¡TE ENGANCHASTE, {nombre}!",
+   "linea": "Tranqui, es la mejor adicción"
+  },
+  {
+   "titulo": "{nombre}, ¿TE OLVIDASTE ALGO?",
+   "linea": "Ah no, era el temazo de recién"
+  }
+ ],
+ "madrugada": [
+  {
+   "titulo": "HOLA {nombre} 🌙",
+   "linea": "¿Insomnio o after? Acá hay música para los dos"
+  },
+  {
+   "titulo": "{nombre}, ¿TODAVÍA DESPIERTO?",
+   "linea": "La noche es larga, que el ritmo no pare"
+  },
+  {
+   "titulo": "{nombre}, ¿QUÉ HACÉS DESPIERTO? 🦉",
+   "linea": "No preguntamos con quién"
+  },
+  {
+   "titulo": "¡HORA PELIGROSA, {nombre}! 🌙",
+   "linea": "Lo que pasa a esta hora queda entre nosotros"
+  },
+  {
+   "titulo": "{nombre}, ¿VOLVÉS O RECIÉN SALÍS?",
+   "linea": "Igual te banco"
+  },
+  {
+   "titulo": "¿NO PODÉS DORMIR, {nombre}?",
+   "linea": "Un lentito y a la cama"
+  },
+  {
+   "titulo": "{nombre}, LA NOCHE ES JOVEN 😏",
+   "linea": "Vos no tanto, pero bueno"
+  }
+ ],
+ "manana": [
+  {
+   "titulo": "BUEN DÍA, {nombre} ☀️",
+   "linea": "¿Mate y música? Arrancamos"
+  },
+  {
+   "titulo": "ARRIBA, {nombre}",
+   "linea": "Que el día no se escucha solo"
+  },
+  {
+   "titulo": "¡BUEN DÍA, {nombre}! ☕",
+   "linea": "Primero la música, después la gente"
+  },
+  {
+   "titulo": "{nombre}, ARRIBA QUE SE PUEDE 💪",
+   "linea": "Un temazo y arrancás como nuevo"
+  },
+  {
+   "titulo": "¿YA DESAYUNASTE, {nombre}?",
+   "linea": "Acá hay un temazo para mojar en el café"
+  },
+  {
+   "titulo": "BUEN DÍA, {nombre} ☀️",
+   "linea": "Cara de dormido, pero con estilo"
+  },
+  {
+   "titulo": "{nombre}, HOY VA A SER UN GRAN DÍA",
+   "linea": "O por lo menos va a tener buena música"
+  }
+ ],
+ "mediodia": [
+  {
+   "titulo": "HOLA {nombre} 🍝",
+   "linea": "¿Qué suena con el almuerzo?"
+  },
+  {
+   "titulo": "¡{nombre}, A COMER! 🍕",
+   "linea": "Que la música vaya de postre"
+  },
+  {
+   "titulo": "{nombre}, ¿SIESTA O CUMBIA?",
+   "linea": "Se puede hacer las dos, eh"
+  },
+  {
+   "titulo": "HOLA {nombre} 🍗",
+   "linea": "¿Qué te tocó hoy, tupper o delivery?"
+  },
+  {
+   "titulo": "{nombre}, MITAD DEL DÍA",
+   "linea": "Ya hiciste bastante, date un gusto"
+  },
+  {
+   "titulo": "¡BUEN PROVECHO, {nombre}!",
+   "linea": "Mastique despacio y con ritmo"
+  }
+ ],
+ "tarde": [
+  {
+   "titulo": "BUENAS TARDES, {nombre}",
+   "linea": "Hora del repaso musical"
+  },
+  {
+   "titulo": "HOLA {nombre}",
+   "linea": "La tarde pide un temazo"
+  },
+  {
+   "titulo": "{nombre}, ¿FALTA MUCHO PARA SALIR? ⏰",
+   "linea": "Aguantá que te acompañamos"
+  },
+  {
+   "titulo": "¡LA TARDE ES NUESTRA, {nombre}!",
+   "linea": "Mate, bizcochos y temazos"
+  },
+  {
+   "titulo": "{nombre}, HORA DE ESCAPARSE UN RATO 🏃",
+   "linea": "Nadie se va a enterar"
+  },
+  {
+   "titulo": "¡QUÉ HACÉS, {nombre}!",
+   "linea": "Dale que la tarde se pasa volando"
+  },
+  {
+   "titulo": "{nombre}, ¿YA PENSASTE EN LA NOCHE? 😏",
+   "linea": "Nosotros sí"
+  }
+ ],
+ "noche": [
+  {
+   "titulo": "BUENAS NOCHES, {nombre} 🌃",
+   "linea": "¿Armamos la previa?"
+  },
+  {
+   "titulo": "HOLA {nombre}",
+   "linea": "Bajamos las luces, subimos el volumen"
+  },
+  {
+   "titulo": "{nombre}, ¿SALIDA O SILLÓN? 🛋️",
+   "linea": "Tenemos música para las dos"
+  },
+  {
+   "titulo": "¡BUENAS NOCHES, {nombre}! 🌃",
+   "linea": "Que no te gane el sueño tan temprano"
+  },
+  {
+   "titulo": "{nombre}, ESTA NOCHE PROMETE 🔥",
+   "linea": "Vos poné la música, el resto se acomoda"
+  },
+  {
+   "titulo": "¿CENA CON MÚSICA, {nombre}? 🍷",
+   "linea": "Romántico o bailable, vos elegís"
+  },
+  {
+   "titulo": "{nombre}, NOCHE DE TEMAZOS",
+   "linea": "El vecino que se aguante"
+  }
+ ],
+ "diciembre_especial": [
+  {
+   "titulo": "ESTO ES DICIEMBRE PAPÁ!",
+   "linea": "🍾 Preparate, {nombre}, que se viene con todo 🎆",
+   "especial": true
+  }
+ ]
+}

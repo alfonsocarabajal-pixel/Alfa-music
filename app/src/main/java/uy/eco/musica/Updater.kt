@@ -1,7 +1,11 @@
 package uy.eco.musica
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -123,5 +127,99 @@ object Updater {
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+    }
+
+    // ---- Instalación sin pasos (Android 12+) ----
+
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("actualizacion", Context.MODE_PRIVATE)
+
+    /** La actualización ya descargada y lista para instalar (null si no hay). */
+    fun ready(context: Context): Pair<Release, File>? {
+        val p = prefs(context)
+        val v = p.getInt("version", 0)
+        val f = File(p.getString("archivo", "").orEmpty())
+        return if (v > BuildConfig.VERSION_CODE && f.exists()) Release(v, "") to f else null
+    }
+
+    /** Descarga en segundo plano la versión nueva, si hay. Bloquea. */
+    fun prepare(context: Context): Pair<Release, File>? {
+        ready(context)?.let { return it }
+        val r = check() ?: return null
+        val f = download(context, r) {}
+        prefs(context).edit().putInt("version", r.version).putString("archivo", f.absolutePath).apply()
+        return r to f
+    }
+
+    /** ¿Android nos deja actualizar sin preguntar? (Android 12+ y si la app ya se actualizó sola antes). */
+    fun canInstallSilently(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canInstall(context)) return false
+        return runCatching {
+            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == context.packageName
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Instala el APK. En Android 12+ usa el instalador de sesiones (sin preguntar si se puede,
+     * o con un solo toque); si falla (algunos Xiaomi), abre el instalador común.
+     * [auto]: instalación automática en segundo plano: si Android pide confirmación, no molesta.
+     */
+    fun install(context: Context, file: File, auto: Boolean = false) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val ok = runCatching { sessionInstall(context, file, auto) }
+                .onFailure { ErrorLog.report("Actualizar", "Instalación por sesión · ${ErrorLog.describe(it)}") }
+                .isSuccess
+            if (ok) return
+        }
+        if (!auto) openInstaller(context, file)
+    }
+
+    private fun sessionInstall(context: Context, file: File, auto: Boolean) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            session.openWrite("base.apk", 0, file.length()).use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
+            }
+            val intent = Intent(context, InstallReceiver::class.java)
+                .putExtra("auto", auto).putExtra("archivo", file.absolutePath)
+            val pi = PendingIntent.getBroadcast(
+                context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+            session.commit(pi.intentSender)
+        }
+    }
+}
+
+/** Recibe el resultado de la instalación por sesión. */
+class InstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val auto = intent.getBooleanExtra("auto", false)
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // Android pide un toque de confirmación: solo si la persona tocó «Actualizar».
+                if (!auto) {
+                    @Suppress("DEPRECATION")
+                    (intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))?.let {
+                        context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> Unit
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                ErrorLog.report("Actualizar", "La instalación falló ($status) $msg".trim())
+                if (!auto) {
+                    val f = File(intent.getStringExtra("archivo").orEmpty())
+                    if (f.exists()) runCatching { Updater.openInstaller(context, f) }
+                }
+            }
+        }
     }
 }

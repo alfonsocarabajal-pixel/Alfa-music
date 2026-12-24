@@ -96,9 +96,15 @@ class MainActivity : ComponentActivity() {
             { runCatching { ui.attach(future.get()) } },
             ContextCompat.getMainExecutor(this)
         )
+        // Si hay versión nueva, se descarga sola en segundo plano.
+        Thread({ runCatching { Updater.prepare(applicationContext) } }, "actualizacion").apply { isDaemon = true }.start()
     }
 
     override fun onStop() {
+        // Al salir de la app y sin música sonando: si Android lo permite, se actualiza sola, sin preguntar.
+        if (!ui.isPlaying && !isChangingConfigurations && Updater.canInstallSilently(this)) {
+            Updater.ready(this)?.let { (_, file) -> runCatching { Updater.install(applicationContext, file, auto = true) } }
+        }
         ui.detach()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
