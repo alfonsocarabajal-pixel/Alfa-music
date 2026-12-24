@@ -62,6 +62,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
 
     // Decodificador de audio (FFmpeg): lee el audio de YouTube y las radios.
+    // Solo la parte de FFmpeg de JavaCV (sin OpenCV ni cámaras: no hacen falta y pesan mucho).
+    implementation("org.bytedeco:javacv:$javacpp") { isTransitive = false }
     implementation("org.bytedeco:javacpp:$javacpp")
     implementation("org.bytedeco:ffmpeg:$ffmpeg")
     runtimeOnly("org.bytedeco:javacpp:$javacpp:windows-x86_64")
