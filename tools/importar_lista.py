@@ -36,6 +36,7 @@ def clean_title(t):
 
 
 def read_list(path):
+    global PERSONAL
     name, items, seen = "Playlist", [], set()
     for line in open(path, encoding="utf-8"):
         line = line.strip()
@@ -46,6 +47,11 @@ def read_list(path):
             m = re.match(r"#\s*nombre:\s*(.+)", line)
             if m:
                 name = m.group(1).strip()
+            # «# personal: archivo.enc»: playlist del administrador compartida con las personas
+            # que dice ese archivo (cifrado, porque el repositorio es público).
+            m = re.match(r"#\s*personal:\s*(.+)", line)
+            if m:
+                PERSONAL = m.group(1).strip()
             continue
         title, _, artists = line.partition(" — ")
         first_artist = artists.split(",")[0].strip()
@@ -104,6 +110,32 @@ def search(ydl, title, artist):
 
 
 STATS = {"music": 0, "youtube": 0}
+PERSONAL = None
+
+
+def personal_target(enc_path):
+    """Dueño (el administrador) y con quiénes se comparte, buscando a cada persona por su nombre."""
+    import hashlib, subprocess
+    raw = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-in", enc_path, "-pass", "env:ALFA_KS_PASS"],
+                         check=True, capture_output=True).stdout
+    names = json.loads(raw)["compartir"]
+    owner = "adm-" + hashlib.sha256(f"alfa:{ADMIN}".encode()).hexdigest()[:16]
+    res = http("GET", f"{API}{GROUP_PATH}/usuarios?pageSize=300")
+    by_name = {}
+    for d in res.get("documents", []):
+        f = d.get("fields", {})
+        if f.get("activo", {}).get("booleanValue", True):
+            by_name.setdefault(norm(f.get("nombre", {}).get("stringValue", "")), d["name"].rsplit("/", 1)[-1])
+    members, missing = [owner], []
+    for n in names:
+        uid = by_name.get(norm(n))
+        if uid and uid not in members:
+            members.append(uid)
+        elif not uid:
+            missing.append(n)
+    if missing:
+        print(f"::warning::{len(missing)} persona(s) no encontradas para compartir")
+    return owner, members
 
 
 def all_groups():
@@ -169,14 +201,25 @@ def main():
         "canciones": {"arrayValue": {"values": songs}},
     }
     saved = "--prueba" not in sys.argv  # prueba: busca pero no guarda nada
-    if saved:
+    if saved and PERSONAL:
+        owner, members = personal_target(PERSONAL)
+        fields.update({
+            "duenio": {"stringValue": owner},
+            "participantes": {"arrayValue": {"values": [{"stringValue": m} for m in members]}},
+            "editores": {"arrayValue": {"values": [{"stringValue": owner}]}},
+        })
+        http("POST", f"{API}{ROOT}:commit",
+             {"writes": [{"update": {"name": f"{GROUP_PATH}/listas/{doc_id}-{owner[-6:]}", "fields": fields}}]})
+        print(f"::notice::Playlist '{name}' guardada como tuya y compartida con {len(members) - 1} personas")
+        saved = False  # no va a «De Alfa Music»
+    elif saved:
         http("POST", f"{API}{ROOT}:commit",
              {"writes": [{"update": {"name": f"{GROUP_PATH}/oficiales/{doc_id}", "fields": fields}}]})
         print(f"Playlist '{name}' guardada en «De Alfa Music»")
 
     summary = (f"'{name}': {len(songs)} de {len(items)} temas encontrados "
                f"({STATS['music']} de YouTube Music, {STATS['youtube']} de YouTube)"
-               + (", en «De Alfa Music»." if saved else " (prueba, sin guardar)."))
+               + (", en «De Alfa Music»." if saved else ", como playlist tuya compartida." if PERSONAL and "--prueba" not in sys.argv else " (prueba, sin guardar)."))
     if missing:
         summary += " No encontrados: " + " | ".join(missing)
     print("::notice::" + summary)

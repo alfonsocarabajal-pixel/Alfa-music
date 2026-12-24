@@ -38,6 +38,8 @@ jobs:
           rm -f "$RUNNER_TEMP/nube.env"
 
       - name: Importar
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             FILES="${{ github.event.inputs.archivo }}"
