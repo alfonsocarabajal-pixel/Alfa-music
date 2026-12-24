@@ -294,9 +294,9 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                     shape = RoundedCornerShape(28.dp),
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
-                        // 24 y 25 de diciembre: arbolito de Navidad (tocalo).
+                        // Del 24/12 al 1/1: arbolito de Navidad (tocalo).
                         if (query.isEmpty() && isChristmas()) {
-                            ChristmasTree(onClick = { notify("¡Feliz Navidad! 🎄 Que la pases lindo con buena música.") })
+                            ChristmasTree(onClick = { notify(if (java.time.LocalDate.now().dayOfMonth in 24..25) "¡Feliz Navidad! 🎄 Que la pases lindo con buena música." else "¡Felices fiestas! 🎄 Que arranques el año con buena música.") })
                         }
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = ""; lastSearched = ""; showResults = false }) {

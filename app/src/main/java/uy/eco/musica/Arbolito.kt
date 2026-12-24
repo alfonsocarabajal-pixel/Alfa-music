@@ -22,8 +22,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Nochebuena y Navidad (24 y 25 de diciembre). */
-fun isChristmas(day: LocalDate = LocalDate.now()) = day.monthValue == 12 && day.dayOfMonth in 24..25
+/** Las fiestas: del 24 de diciembre al 1.º de enero inclusive. */
+fun isChristmas(day: LocalDate = LocalDate.now()) =
+    (day.monthValue == 12 && day.dayOfMonth >= 24) || (day.monthValue == 1 && day.dayOfMonth == 1)
 
 /** Un arbolito de Navidad con luces que titilan y la estrella arriba. */
 @Composable
