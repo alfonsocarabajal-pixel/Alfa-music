@@ -313,8 +313,16 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                                 if (id == 0 && tab == 0) showResults = false // tocarla de nuevo vuelve a la cola
                                 tab = id
                             },
-                            text = { Text(label, maxLines = 1) },
-                        )
+                        ) {
+                            // Poco margen a los costados: así las cuatro pestañas entran en la pantalla.
+                            Text(
+                                label,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(horizontal = if (tabs.size > 4) 12.dp else 2.dp, vertical = 14.dp),
+                            )
+                        }
                     }
                 }
                 // A la derecha de las pestañas, la ruedita de Preferencias.
@@ -327,7 +335,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         ) { tabContent() }
                         else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) { tabContent() }
                     }
-                    IconButton(onClick = { showPrefs = true }) {
+                    IconButton(onClick = { showPrefs = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")
                     }
                 }

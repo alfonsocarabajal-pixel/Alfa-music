@@ -171,7 +171,7 @@ object Widget {
         if (bitmap != null && isStation) {
             // Logo de radio: cuadrado con esquinas redondeadas (fondo blanco por si es transparente).
             v.setImageViewBitmap(R.id.w_art, rounded(bitmap, whiteBehind = true))
-            v.setInt(R.id.w_art, "setBackgroundResource", android.R.color.transparent)
+            v.setInt(R.id.w_art, "setBackgroundResource", R.drawable.widget_logo_radio_bg)
             v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
         } else if (bitmap != null) {
             v.setImageViewBitmap(R.id.w_art, rounded(bitmap))
@@ -240,7 +240,7 @@ object Widget {
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val cv = android.graphics.Canvas(out)
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val r = side * 0.14f // la misma proporción que las miniaturas de la app
+        val r = side * 0.18f // la misma proporción que las miniaturas de la app
         p.color = if (whiteBehind) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         cv.drawRoundRect(android.graphics.RectF(0f, 0f, side.toFloat(), side.toFloat()), r, r, p)
         p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
