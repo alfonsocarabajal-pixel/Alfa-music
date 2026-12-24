@@ -6,7 +6,7 @@ import org.json.JSONObject
 import uy.eco.musica.Cloud.str
 
 /**
- * Contenido que vive en Firebase y cambia sin actualizar la app: saludos y radios.
+ * Contenido que vive en Firebase y cambia sin actualizar la app: saludos, radios y fondos del widget.
  * Se guarda una copia en el teléfono (para usar sin internet y al abrir la app);
  * si no hay nada, se usa lo que trae la app.
  */
@@ -18,6 +18,9 @@ object Content {
     fun applyCached(context: Context) {
         prefs(context).getString("saludos", null)?.let { runCatching { Greetings.remote = parseGreetings(it) } }
     }
+
+    /** Fondos del widget para fechas especiales, desde Firebase (null si no hay). */
+    fun cachedBackgrounds(context: Context): String? = prefs(context).getString("fondos", null)
 
     /** Radios guardadas desde Firebase (null si no hay). */
     fun cachedStations(context: Context): String? = prefs(context).getString("radios", null)
@@ -33,6 +36,13 @@ object Content {
             if (runCatching { JSONArray(json).length() > 0 }.getOrDefault(false)) {
                 p.edit().putString("radios", json).apply()
                 Stations.reset()
+            }
+        }
+        fetch("fondos")?.let { json ->
+            if (runCatching { WidgetLook.parseDates(json).isNotEmpty() }.getOrDefault(false)) {
+                p.edit().putString("fondos", json).apply()
+                WidgetLook.reset()
+                Widget.refresh(context)
             }
         }
     }

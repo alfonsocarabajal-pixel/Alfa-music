@@ -1,0 +1,17 @@
+{
+  "_ayuda": "Fondos del widget para fechas especiales. regla: «MM-DD» o «MM-DD:MM-DD» (fecha fija), «pascua:-48:-47» (días respecto del domingo de Pascua), «domingo:5:2» (2.º domingo de mayo). motivo: luces, arbol, fuegos, estrellas, corazones, confeti, bandera, vinilo, notas. La primera que coincide gana.",
+  "fechas": [
+    {"id": "navidad", "regla": "12-24:12-25", "nombre": "Feliz Navidad", "colores": ["#0F3D2E", "#1D5C3F"], "acentos": ["#E63946", "#F4D35E", "#FFFFFF"], "motivo": "arbol"},
+    {"id": "fin-de-anio", "regla": "12-31:01-01", "nombre": "¡Feliz Año Nuevo!", "colores": ["#0B0B2B", "#2B1055"], "acentos": ["#F4D35E", "#FF6B9D", "#7BDFF2"], "motivo": "fuegos"},
+    {"id": "diciembre", "regla": "12-01:12-30", "nombre": "Esto es diciembre", "colores": ["#3B0D11", "#14281D"], "acentos": ["#E63946", "#F4D35E", "#2A9D8F"], "motivo": "luces"},
+    {"id": "reyes", "regla": "01-06", "nombre": "Día de Reyes", "colores": ["#1A1446", "#3C2F7A"], "acentos": ["#F4D35E", "#FFFFFF"], "motivo": "estrellas"},
+    {"id": "san-valentin", "regla": "02-14", "nombre": "San Valentín", "colores": ["#4A0E2B", "#8E1E4A"], "acentos": ["#FF6B9D", "#FFC2D1"], "motivo": "corazones"},
+    {"id": "carnaval", "regla": "pascua:-48:-47", "nombre": "¡Carnaval!", "colores": ["#3A0CA3", "#7209B7"], "acentos": ["#F72585", "#4CC9F0", "#FFD60A", "#80FFDB"], "motivo": "confeti"},
+    {"id": "turismo", "regla": "pascua:-6:-1", "nombre": "Semana de Turismo", "colores": ["#0E4D64", "#137177"], "acentos": ["#FFD166", "#FFFFFF"], "motivo": "luces"},
+    {"id": "dia-de-la-madre", "regla": "domingo:5:2", "nombre": "Feliz día de la madre", "colores": ["#5C1A3A", "#9D4E7A"], "acentos": ["#FFC2D1", "#FFFFFF"], "motivo": "corazones"},
+    {"id": "dia-del-padre", "regla": "domingo:7:2", "nombre": "Feliz día del padre", "colores": ["#14213D", "#2B4C7E"], "acentos": ["#FCA311", "#FFFFFF"], "motivo": "estrellas"},
+    {"id": "dia-del-amigo", "regla": "07-20", "nombre": "Feliz día del amigo", "colores": ["#1B4332", "#2D6A4F"], "acentos": ["#FFD166", "#EF476F", "#06D6A0"], "motivo": "confeti"},
+    {"id": "nostalgia", "regla": "08-24", "nombre": "Noche de la Nostalgia", "colores": ["#1A0B2E", "#3D1A5B"], "acentos": ["#FFD700", "#FF6EC7", "#00F5FF"], "motivo": "vinilo"},
+    {"id": "independencia", "regla": "08-25", "nombre": "Día de la Independencia", "colores": ["#0038A8", "#0A2A6B"], "acentos": ["#FFFFFF", "#FCD116"], "motivo": "bandera"}
+  ]
+}

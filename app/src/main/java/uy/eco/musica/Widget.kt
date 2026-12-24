@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -36,7 +39,12 @@ object Nav {
 
 /** El widget de la pantalla de inicio. Todo lo arma [Widget]. */
 class AlfaWidget : AppWidgetProvider() {
+    // También se llama cada hora: así el fondo del día acompaña la hora (mañana, tarde, noche).
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widget.refresh(context)
+
+    // Lo estiraron o achicaron (en Android 11 o anterior hay que elegir el diseño a mano).
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
+        Widget.refresh(context)
 }
 
 object Widget {
@@ -69,9 +77,9 @@ object Widget {
     private fun sp(context: Context) = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
 
     /** Lo escribe el servicio de reproducción cada vez que cambia lo que suena. */
-    fun nowPlaying(context: Context, title: String, subtitle: String, art: String?, playing: Boolean, hasQueue: Boolean) {
+    fun nowPlaying(context: Context, title: String, subtitle: String, art: String?, playing: Boolean, hasQueue: Boolean, station: Boolean) {
         val s = sp(context)
-        val key = listOf(title, subtitle, art.orEmpty(), playing, hasQueue).joinToString("\u0001")
+        val key = listOf(title, subtitle, art.orEmpty(), playing, hasQueue, station).joinToString("\u0001")
         if (s.getString("clave", null) == key) return
         s.edit()
             .putString("clave", key)
@@ -80,9 +88,27 @@ object Widget {
             .putString("arte", art)
             .putBoolean("sonando", playing)
             .putBoolean("cola", hasQueue)
+            .putBoolean("radio", station)
             .apply()
         refresh(context)
     }
+
+    /**
+     * Los tamaños: diseño, tamaño mínimo (dp) desde el que se usa, y tamaño del fondo (px).
+     * El fondo va chico (es suave o difuminado): Android limita cuánta imagen se le pasa a un widget.
+     */
+    private class Size(val layout: Int, val minW: Float, val minH: Float, val bgW: Int, val bgH: Int)
+
+    private val SIZES = listOf(
+        Size(R.layout.widget_small, 110f, 40f, 160, 56),   // chico 2×1: carátula y play
+        Size(R.layout.widget_wide, 250f, 40f, 320, 56),    // ancho 4×1: tema y controles
+        Size(R.layout.widget, 250f, 100f, 320, 144),        // mediano 4×2: con los accesos
+        Size(R.layout.widget_large, 250f, 170f, 320, 216),  // grande 4×3: carátula grande
+    )
+
+    /** El diseño que entra en ese tamaño (el más grande posible). */
+    private fun sizeFor(wDp: Float, hDp: Float): Size =
+        SIZES.lastOrNull { wDp >= it.minW && hDp >= it.minH } ?: SIZES.first()
 
     /** Vuelve a dibujar todos los widgets puestos en la pantalla de inicio. */
     fun refresh(context: Context) {
@@ -91,12 +117,23 @@ object Widget {
             val manager = AppWidgetManager.getInstance(app) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(app, AlfaWidget::class.java))
             if (ids.isEmpty()) return
-            manager.updateAppWidget(ids, build(app))
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Android 12 o más: se le dan todos los diseños y el sistema usa el que entra.
+                val views = RemoteViews(SIZES.associate { SizeF(it.minW, it.minH) to build(app, it) })
+                manager.updateAppWidget(ids, views)
+            } else {
+                for (id in ids) {
+                    val o = manager.getAppWidgetOptions(id)
+                    val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).toFloat()
+                    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110).toFloat()
+                    manager.updateAppWidget(id, build(app, sizeFor(w, h)))
+                }
+            }
         }.onFailure { ErrorLog.report("Widget", ErrorLog.describe(it)) }
     }
 
-    private fun build(context: Context): RemoteViews {
-        val v = RemoteViews(context.packageName, R.layout.widget)
+    private fun build(context: Context, size: Size): RemoteViews {
+        val v = RemoteViews(context.packageName, size.layout)
         val s = sp(context)
         val prefs = Prefs(context)
         val active = Access(context).activated
@@ -107,6 +144,7 @@ object Widget {
         var art = s.getString("arte", null)
         var hasQueue = s.getBoolean("cola", false)
         val playing = s.getBoolean("sonando", false)
+        var station = s.getBoolean("radio", false)
         if (title == null) {
             QueueState(context).load()?.let { saved ->
                 val (song, _) = saved.songs[saved.index]
@@ -114,9 +152,11 @@ object Widget {
                 subtitle = song.artist
                 art = song.thumb
                 hasQueue = true
+                station = song.id.startsWith("emisora:")
             }
         }
 
+        val theme = WidgetLook.current(context)
         if (!active) {
             v.setTextViewText(R.id.w_title, "Alfa Music")
             v.setTextViewText(R.id.w_subtitle, "Abrí la app para empezar")
@@ -125,11 +165,18 @@ object Widget {
             v.setTextViewText(R.id.w_subtitle, subtitle)
         } else {
             v.setTextViewText(R.id.w_title, "Alfa Music")
-            v.setTextViewText(R.id.w_subtitle, "Elegí qué escuchar")
+            v.setTextViewText(R.id.w_subtitle, theme.label?.let { "$it · elegí qué escuchar" } ?: "Elegí qué escuchar")
         }
         val bitmap = if (active && hasQueue) art?.let { artwork(context, it) } else null
         if (bitmap != null) v.setImageViewBitmap(R.id.w_art, bitmap)
         else v.setImageViewResource(R.id.w_art, R.drawable.ic_w_note)
+
+        // Fondo: la carátula del tema (difuminada); en radios o sin nada sonando, el del día.
+        val background = runCatching {
+            if (bitmap != null && !station) WidgetLook.artBitmap(bitmap, size.bgW, size.bgH)
+            else WidgetLook.themeBitmap(context, theme, size.bgW, size.bgH)
+        }.getOrNull()
+        if (background != null) v.setImageViewBitmap(R.id.w_bg, background)
         v.setImageViewResource(R.id.w_play, if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
         v.setContentDescription(R.id.w_play, if (playing) "Pausa" else "Reproducir")
 

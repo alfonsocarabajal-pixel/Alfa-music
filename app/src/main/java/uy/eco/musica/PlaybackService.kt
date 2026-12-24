@@ -194,6 +194,7 @@ class PlaybackService : MediaSessionService() {
                 art = art,
                 playing = !stopping && isActive(),
                 hasQueue = item != null,
+                station = item?.isStation == true,
             )
         }
     }
