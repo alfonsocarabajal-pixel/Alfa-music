@@ -1,0 +1,35 @@
+name: Firebase (reglas)
+
+on:
+  push:
+    branches: [reglas-leer, reglas-publicar]
+
+permissions:
+  contents: write
+
+jobs:
+  reglas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reglas
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          [ -n "$FIREBASE_SA" ] || { echo "::error::Falta el secreto FIREBASE_SA"; exit 1; }
+          pip install -q google-auth requests
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          if [ "${{ github.ref_name }}" = "reglas-publicar" ]; then
+            python3 tools/reglas_firebase.py publicar
+          else
+            python3 tools/reglas_firebase.py leer
+            # Las reglas tienen datos privados: se guardan cifradas.
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in reglas-actuales.rules -out /tmp/r.enc -pass env:ALFA_KS_PASS
+            git config user.name github-actions; git config user.email actions@github.com
+            git checkout --orphan datos-reglas; git rm -rfq .
+            cp /tmp/r.enc reglas.rules.enc; git add reglas.rules.enc
+            git commit -qm "Reglas (cifradas)"; git push -f origin datos-reglas
+          fi
