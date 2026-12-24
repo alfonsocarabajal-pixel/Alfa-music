@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AlfaMusic"
-include(":app", ":motor-api", ":motor", ":karaoke")
+include(":app", ":motor-api", ":motor", ":karaoke", ":desktop")

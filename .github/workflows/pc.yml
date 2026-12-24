@@ -1,0 +1,70 @@
+name: App de PC (Windows)
+
+# Compila Alfa Music para Windows y deja el instalador (.msi) como versión de prueba.
+on:
+  push:
+    branches: [pc-prueba]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pruebas
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew :desktop:test --stacktrace 2>&1 | tee "$RUNNER_TEMP/salida.txt" || {
+            grep -E '^e: |FAILED|AssertionError|Exception' "$RUNNER_TEMP/salida.txt" | grep -v '^\s*at ' | head -25 \
+              | sed 's#.*/desktop/src/#desktop/src/#' | sed 's/^/::error::/'
+            exit 1
+          }
+
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configuración de Firebase
+        shell: bash
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          . "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"
+          { echo "FS_PROJECT=$FS_PROJECT"; echo "FS_GROUP=$FS_GROUP"; } >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/nube.env"
+      - name: Armar el instalador
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :desktop:packageMsi --stacktrace -PpcBuild=${{ github.run_number }} -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP" 2>&1 | tee salida.txt || {
+            grep -E '^e: |FAILED|error|Exception' salida.txt | grep -v '^\s*at ' | head -25 | sed 's#.*/desktop/src/#desktop/src/#' | sed 's/^/::error::/'
+            exit 1
+          }
+          MSI=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -1)
+          cp "$MSI" AlfaMusic-PC.msi
+          echo "::notice::Instalador de PC armado: $(( $(stat -c %s AlfaMusic-PC.msi) / 1024 / 1024 )) MB, versión 1.0.${{ github.run_number }}"
+      - name: Publicar como prueba (no afecta a la app del celular)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-prueba-${{ github.run_number }}
+          name: "PC · prueba ${{ github.run_number }}"
+          body: "Instalador de prueba de Alfa Music para Windows. No es una versión del celular."
+          prerelease: true
+          make_latest: false
+          files: AlfaMusic-PC.msi

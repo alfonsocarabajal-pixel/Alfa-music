@@ -42,6 +42,15 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['version', 'visto'])
           && request.resource.data.version is int
           && request.resource.data.visto is int)
+        // La compu (app de Windows): se ata una sola vez, igual que el teléfono, y anota su versión.
+        || (resource.data.get('pc', '') == ''
+          && request.resource.data.pc is string
+          && request.resource.data.pc.size() > 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pc', 'pc_modelo', 'pc_activada']))
+        || (resource.data.get('pc', '') != ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pc_version', 'pc_visto'])
+          && request.resource.data.pc_version is int
+          && request.resource.data.pc_visto is int)
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['karaoke'])
           && request.resource.data.karaoke is bool
           && getAfter(/databases/$(database)/documents/grupos/{{GRUPO}}/admins/{{ADMIN}}/emitidas/$(codigo)).data.karaoke == request.resource.data.karaoke);

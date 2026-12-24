@@ -8,6 +8,8 @@ on:
       - "tools/**"
       - "contenido/**"
       - "firestore.rules"
+      - "desktop/**"                 # la app de PC tiene su propio workflow (pc.yml)
+      - ".github/workflows/pc.yml"
   workflow_dispatch: {}        # botón "Run workflow": compila y publica siempre
   schedule:
     - cron: "15 9 * * *"       # todos los días 06:15 (Uruguay): prueba el motor contra YouTube y publica uno nuevo si salió extractor nuevo
