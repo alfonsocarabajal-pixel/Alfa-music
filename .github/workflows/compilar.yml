@@ -270,6 +270,16 @@ jobs:
             else echo "::warning::No se pudo activar el karaoke para $C ($S)"; head -c 300 /tmp/r.txt; fi
           done
 
+      - name: Instalador de prueba (solo para el administrador; la app no lo toma como actualización)
+        if: github.ref == 'refs/heads/prueba' && contains(github.event.head_commit.message, '[instalador]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: prueba-${{ github.run_number }}
+          name: Prueba ${{ github.run_number }} (no es la versión oficial)
+          files: AlfaMusic.apk
+          prerelease: true
+          make_latest: false
+
       - name: Publicar para descargar desde el celular
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
