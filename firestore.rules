@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function playlistValida() {
+      return request.resource.data.keys().hasOnly(['nombre', 'autor', 'actualizada', 'canciones'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 80
+        && request.resource.data.canciones is list
+        && request.resource.data.canciones.size() <= 500;
+    }
+
+    match /grupos/{{GRUPO}}/playlists/{id} {
+      allow read, delete: if true;
+      allow create, update: if playlistValida();
+    }
+
+    match /grupos/{{GRUPO}}/equipos/{grupo}/playlists/{id} {
+      allow read, delete: if true;
+      allow create, update: if playlistValida();
+    }
+
+    match /grupos/{{GRUPO}}/admins/{clave}/{coleccion}/{doc} {
+      allow read, write: if clave == '{{ADMIN}}';
+    }
+
+    match /grupos/{{GRUPO}}/invitaciones/{codigo} {
+      allow get: if true;
+      allow create: if
+        existsAfter(/databases/$(database)/documents/grupos/{{GRUPO}}/admins/{{ADMIN}}/emitidas/$(codigo))
+        && request.resource.data.keys().hasOnly(['nombre', 'creada', 'dispositivo', 'modelo', 'activada', 'grupo'])
+        && request.resource.data.dispositivo == '';
+      allow update: if
+        (resource.data.dispositivo == ''
+          && request.resource.data.dispositivo is string
+          && request.resource.data.dispositivo.size() > 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dispositivo', 'modelo', 'activada']))
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['grupo'])
+          && getAfter(/databases/$(database)/documents/grupos/{{GRUPO}}/admins/{{ADMIN}}/emitidas/$(codigo)).data.grupo == request.resource.data.grupo)
+        || (resource.data.dispositivo != ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['version', 'visto'])
+          && request.resource.data.version is int
+          && request.resource.data.visto is int)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['karaoke'])
+          && request.resource.data.karaoke is bool
+          && getAfter(/databases/$(database)/documents/grupos/{{GRUPO}}/admins/{{ADMIN}}/emitidas/$(codigo)).data.karaoke == request.resource.data.karaoke);
+      allow delete: if
+        getAfter(/databases/$(database)/documents/grupos/{{GRUPO}}/admins/{{ADMIN}}/emitidas/$(codigo)).data.revocada > 0;
+    }
+    match /grupos/{{GRUPO}}/errores/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['quien','modelo','version','fecha','tipo','detalle'])
+        && request.resource.data.quien is string && request.resource.data.quien.size() <= 60
+        && request.resource.data.modelo is string && request.resource.data.modelo.size() <= 80
+        && request.resource.data.tipo is string && request.resource.data.tipo.size() <= 40
+        && request.resource.data.detalle is string && request.resource.data.detalle.size() <= 1000;
+      allow read, delete: if true;
+    }
+    // ---- Playlists por persona (desde dic/2026) ----
+    match /grupos/{{GRUPO}}/usuarios/{id} {
+      allow read, write: if true;
+    }
+    match /grupos/{{GRUPO}}/cuentas/{codigo} {
+      allow read, write: if true;
+    }
+    match /grupos/{{GRUPO}}/listas/{id} {
+      allow read, delete: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(
+          ['nombre', 'autor', 'actualizada', 'canciones', 'duenio', 'participantes', 'editores', 'origen'])
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
+        && request.resource.data.participantes is list;
+    }
+    // Las de Alfa Music y el contenido (saludos, radios): la app solo lee; las escribe GitHub con la clave de servicio.
+    match /grupos/{{GRUPO}}/oficiales/{id} {
+      allow read: if true;
+    }
+    match /grupos/{{GRUPO}}/contenido/{id} {
+      allow read: if true;
+    }
+  }
+}

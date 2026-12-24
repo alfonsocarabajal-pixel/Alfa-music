@@ -12,7 +12,9 @@ jobs:
       - name: Mudar
         env:
           ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
         run: |
+          pip install -q google-auth requests
           openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
           set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
           echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"

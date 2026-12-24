@@ -10,6 +10,7 @@ sus canciones sin tocar con quién está compartida.
 Uso: python tools/mudanza_listas.py [--prueba]   (con --prueba no escribe nada)
 Variables de entorno: FS_PROJECT, FS_GROUP, FS_ADMIN.
 """
+import fs_auth
 import hashlib, json, os, re, secrets, string, sys, unicodedata, urllib.error, urllib.request
 
 API = "https://firestore.googleapis.com/v1/"
@@ -23,7 +24,7 @@ writes = []
 
 def http(method, url, body=None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", **fs_auth.headers()})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read() or b"{}")
 

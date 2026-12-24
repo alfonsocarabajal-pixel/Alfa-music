@@ -5,6 +5,7 @@ Busca cada tema en YouTube con yt-dlp (solo búsqueda, sin descargar nada).
 Uso (en GitHub Actions): python tools/importar_lista.py listas/bajada.txt
 Variables de entorno: FS_PROJECT, FS_GROUP, FS_ADMIN.
 """
+import fs_auth
 import json, os, re, sys, time, unicodedata, urllib.parse, urllib.request, urllib.error
 import yt_dlp
 
@@ -16,7 +17,7 @@ GROUP_PATH = f"{ROOT}/grupos/{G}"
 
 def http(method, url, body=None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", **fs_auth.headers()})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read() or b"{}")
 
