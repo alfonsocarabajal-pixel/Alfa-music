@@ -168,8 +168,17 @@ object Widget {
             v.setTextViewText(R.id.w_subtitle, theme.label?.let { "$it · elegí qué escuchar" } ?: "Elegí qué escuchar")
         }
         val bitmap = if (active && hasQueue) art?.let { artwork(context, it) } else null
-        if (bitmap != null) v.setImageViewBitmap(R.id.w_art, bitmap)
-        else v.setImageViewResource(R.id.w_art, R.drawable.ic_w_note)
+        if (bitmap != null) {
+            v.setImageViewBitmap(R.id.w_art, bitmap)
+            v.setInt(R.id.w_art, "setBackgroundResource", R.drawable.widget_art_bg)
+            v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
+        } else {
+            // Sin carátula: el logo, con un brillo que se funde con el fondo y la nota al medio.
+            v.setImageViewResource(R.id.w_art, R.drawable.ic_w_logo)
+            v.setInt(R.id.w_art, "setBackgroundResource", R.drawable.widget_logo_bg)
+            val pad = (context.resources.displayMetrics.density * if (size.layout == R.layout.widget_large) 20 else 10).toInt()
+            v.setViewPadding(R.id.w_art, pad, pad, pad, pad)
+        }
 
         // Fondo: la carátula del tema (difuminada); en radios o sin nada sonando, el del día.
         val background = runCatching {

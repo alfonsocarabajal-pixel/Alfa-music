@@ -34,7 +34,7 @@
                 android:clipToOutline="true"
                 android:contentDescription="Abrir la cola"
                 android:scaleType="centerCrop"
-                android:src="@drawable/ic_w_note" />
+                android:src="@drawable/ic_w_logo" />
             <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
             <ImageButton
                 android:id="@+id/w_play"

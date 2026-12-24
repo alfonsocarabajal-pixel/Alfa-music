@@ -34,7 +34,7 @@
                 android:clipToOutline="true"
                 android:contentDescription="Abrir la cola"
                 android:scaleType="centerCrop"
-                android:src="@drawable/ic_w_note" />
+                android:src="@drawable/ic_w_logo" />
             <LinearLayout
                 android:id="@+id/w_info"
                 android:layout_width="0dp"
@@ -159,7 +159,7 @@
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_w_note" />
+                    android:src="@drawable/ic_w_logo" />
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
