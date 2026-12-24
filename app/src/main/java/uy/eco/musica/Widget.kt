@@ -297,7 +297,7 @@ object Widget {
                     add(shortcut(context, "playlists", "Mis playlists", "Mis playlists", R.drawable.ic_sc_playlists, Nav.PLAYLISTS))
                     add(shortcut(context, "radios", "Radios", "Radios de Uruguay", R.drawable.ic_sc_radios, Nav.RADIOS))
                     if (access.showKaraoke) {
-                        add(shortcut(context, "karaoke", "Karaoke", "El Karaoke de Dieguito", R.drawable.ic_sc_karaoke, Nav.KARAOKE))
+                        add(shortcut(context, "karaoke", "Karaoke", "Karaoke", R.drawable.ic_sc_karaoke, Nav.KARAOKE))
                     }
                 }
                 ShortcutManagerCompat.setDynamicShortcuts(context, list)

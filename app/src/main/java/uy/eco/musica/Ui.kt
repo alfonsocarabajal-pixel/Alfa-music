@@ -228,7 +228,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                     add(0 to "Buscar")
                     add(1 to "Playlists")
                     add(4 to "Radios")
-                    if (access.showKaraoke) add(3 to "El Karaoke de Dieguito")
+                    add(3 to "Karaoke")
                     if (access.isAdmin) add(2 to "Invitaciones")
                 }
                 val selected = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
@@ -245,8 +245,8 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         )
                     }
                 }
-                // Con el nombre largo del karaoke, las pestañas se deslizan para que no se corte.
-                if (tabs.size > 3 || access.showKaraoke) ScrollableTabRow(selectedTabIndex = selected, edgePadding = 8.dp) { tabContent() }
+                // Con muchas pestañas, se deslizan para que no se corten.
+                if (tabs.size > 4) ScrollableTabRow(selectedTabIndex = selected, edgePadding = 8.dp) { tabContent() }
                 else TabRow(selectedTabIndex = selected) { tabContent() }
                 UpdateBanner()
                 GreetingBanner(access.displayName)

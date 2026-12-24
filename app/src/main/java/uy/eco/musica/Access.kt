@@ -78,8 +78,8 @@ class Access(context: Context) {
         karaoke = v
     }
 
-    /** El administrador siempre ve la pestaña Karaoke. */
-    val showKaraoke: Boolean get() = isAdmin || karaoke
+    /** Desde dic/2026 el karaoke es para todos (antes se activaba por persona). */
+    val showKaraoke: Boolean get() = true
 
     /** El nombre que le puso el administrador en la invitación (para el saludo). */
     var displayName by mutableStateOf(
