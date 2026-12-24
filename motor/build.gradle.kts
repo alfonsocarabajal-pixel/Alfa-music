@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 // El «motor»: el extractor de YouTube, compilado aparte para que la app lo descargue y lo
 // cambie sola (sin reinstalar) cuando YouTube cambia algo.
@@ -110,9 +112,9 @@ val motorDex by tasks.registering {
         val dexes = (r8Out.listFiles().orEmpty().filter { it.name.endsWith(".dex") }.sortedBy { it.name } +
             l8Out.listFiles().orEmpty().filter { it.name.endsWith(".dex") }.sortedBy { it.name })
         val zip = File(out, "motor.jar")
-        java.util.zip.ZipOutputStream(zip.outputStream()).use { z ->
+        ZipOutputStream(zip.outputStream()).use { z ->
             dexes.forEachIndexed { i, f ->
-                z.putNextEntry(java.util.zip.ZipEntry(if (i == 0) "classes.dex" else "classes${i + 1}.dex"))
+                z.putNextEntry(ZipEntry(if (i == 0) "classes.dex" else "classes${i + 1}.dex"))
                 f.inputStream().use { it.copyTo(z) }
                 z.closeEntry()
             }
