@@ -1,6 +1,11 @@
 package uy.eco.musica
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.pm.ServiceInfo
+import androidx.core.app.ServiceCompat
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -12,6 +17,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -44,6 +50,8 @@ class PlaybackService : MediaSessionService() {
     private var radioSeed: String? = null
     private var retriedId: String? = null
     private var lastCount = 0
+    private lateinit var sessionPlayer: Player
+    private val prefs by lazy { Prefs(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -77,7 +85,7 @@ class PlaybackService : MediaSessionService() {
 
         // Desde la notificación o los auriculares, "anterior" en una emisora en vivo
         // pasa a la emisora anterior (no hay "volver al principio" en una transmisión).
-        val sessionPlayer = object : ForwardingPlayer(player) {
+        sessionPlayer = object : ForwardingPlayer(player) {
             override fun seekToPrevious() {
                 if (player.currentMediaItem?.isStation == true) player.seekToPreviousMediaItem()
                 else super.seekToPrevious()
@@ -90,6 +98,104 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         restoreQueue()
+        publishWidget()
+    }
+
+    // ── Widget de la pantalla de inicio ──
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        if (!Widget.isWidgetAction(action)) return super.onStartCommand(intent, flags, startId)
+        val wasPlaying = isActive()
+        runCatching { handleWidget(action!!) }
+            .onFailure { ErrorLog.report("Widget", "$action · ${ErrorLog.describe(it)}") }
+        // Android exige que un servicio iniciado así muestre su notificación enseguida.
+        // Si no quedó nada sonando (no había qué reproducir), se cumple con un aviso que se quita al instante.
+        if (!wasPlaying && !player.playWhenReady) releaseForegroundRequest()
+        return START_NOT_STICKY
+    }
+
+    private fun isActive() = player.playWhenReady &&
+        (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
+
+    private fun handleWidget(action: String) {
+        session?.let { if (!isSessionAdded(it)) addSession(it) }
+        if (!Access(this).activated) return
+        when (action) {
+            Widget.TOGGLE -> if (isActive()) player.pause() else start()
+            Widget.NEXT -> {
+                if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                start()
+            }
+            Widget.PREV -> {
+                sessionPlayer.seekToPrevious()
+                start()
+            }
+            Widget.PLAYLIST -> {
+                val songs = prefs.lastPlaylistSongs
+                if (songs.isEmpty()) return
+                player.shuffleModeEnabled = false
+                player.repeatMode = Player.REPEAT_MODE_OFF
+                player.setMediaItems(songs.map { it.toMediaItem() }, 0, 0)
+                prefs.loadedId = prefs.lastPlaylistId
+                prefs.loadedName = prefs.lastPlaylistName
+                start()
+            }
+            Widget.SONG -> {
+                val song = prefs.lastSong ?: return
+                player.repeatMode = Player.REPEAT_MODE_OFF
+                player.setMediaItem(song.toMediaItem())
+                prefs.loadedId = ""
+                prefs.loadedName = ""
+                start()
+            }
+            Widget.RADIO -> {
+                val station = Widget.station(this)?.first ?: return
+                val all = Stations.all(this)
+                player.shuffleModeEnabled = false
+                player.repeatMode = Player.REPEAT_MODE_ALL
+                player.setMediaItems(all.map { it.toMediaItem() }, all.indexOf(station).coerceAtLeast(0), 0)
+                prefs.loadedId = ""
+                prefs.loadedName = ""
+                start()
+            }
+        }
+    }
+
+    private fun start() {
+        if (player.mediaItemCount == 0) return
+        Util.handlePlayButtonAction(player)
+    }
+
+    private fun releaseForegroundRequest() {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("widget", "Widget", NotificationManager.IMPORTANCE_MIN))
+            val n = Notification.Builder(this, "widget")
+                .setSmallIcon(R.drawable.ic_w_note)
+                .setContentTitle("Alfa Music")
+                .build()
+            ServiceCompat.startForeground(this, 7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+        if (player.mediaItemCount == 0) stopSelf()
+    }
+
+    /** Le cuenta al widget qué está sonando. */
+    private fun publishWidget(stopping: Boolean = false) {
+        runCatching {
+            val item = player.currentMediaItem
+            val station = item?.takeIf { it.isStation }?.let { Stations.byMediaId(this, it.mediaId) }
+            val art = station?.logo ?: item?.takeIf { !it.isStation }?.toSong()?.let { it.thumb ?: it.art }
+            Widget.nowPlaying(
+                this,
+                title = item?.mediaMetadata?.title?.toString().orEmpty(),
+                subtitle = item?.mediaMetadata?.artist?.toString().orEmpty(),
+                art = art,
+                playing = !stopping && isActive(),
+                hasQueue = item != null,
+            )
+        }
     }
 
     private val queueState by lazy { QueueState(this) }
@@ -167,10 +273,17 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!restoring) publishWidget()
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (restoring) return
             retriedId = null // cada canción o emisora nueva tiene su propio reintento
             mediaItem?.let { played += it.mediaId }
+            // La última emisora que sonó queda como la radio del widget.
+            mediaItem?.takeIf { it.isStation }?.let { Stations.byMediaId(this@PlaybackService, it.mediaId) }
+                ?.let { prefs.lastStation = it.id }
             extendRadio()
             saveQueue()
         }
@@ -322,6 +435,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         saveQueue()
+        publishWidget(stopping = true)
         scope.cancel()
         session?.run {
             player.release()

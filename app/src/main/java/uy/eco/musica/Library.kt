@@ -48,7 +48,49 @@ fun songFromJson(o: JSONObject): Song? {
 
 /** Preferencias simples guardadas en el teléfono. */
 class Prefs(context: Context) {
-    private val sp = context.applicationContext.getSharedPreferences("alfa", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val sp = app.getSharedPreferences("alfa", Context.MODE_PRIVATE)
+
+    // ── Lo último que se escuchó (para los accesos del widget) ──
+
+    val lastPlaylistId: String get() = sp.getString("ult_pl_id", "").orEmpty()
+    val lastPlaylistName: String get() = sp.getString("ult_pl_nombre", "").orEmpty()
+
+    /** Copia de las canciones de la última playlist, para que el widget la reproduzca sin internet de por medio. */
+    val lastPlaylistSongs: List<Song>
+        get() = runCatching {
+            val arr = JSONArray(sp.getString("ult_pl_canciones", null) ?: return emptyList())
+            (0 until arr.length()).mapNotNull { songFromJson(arr.getJSONObject(it)) }
+        }.getOrDefault(emptyList())
+
+    fun setLastPlaylist(p: Playlist?) {
+        val e = sp.edit()
+        if (p == null || p.songs.isEmpty()) e.remove("ult_pl_id").remove("ult_pl_nombre").remove("ult_pl_canciones")
+        else {
+            val arr = JSONArray()
+            p.songs.forEach { arr.put(it.toJson()) }
+            e.putString("ult_pl_id", p.id).putString("ult_pl_nombre", p.name).putString("ult_pl_canciones", arr.toString())
+        }
+        e.apply()
+        Widget.refresh(app)
+    }
+
+    /** El último tema que elegiste vos (desde Buscar). */
+    var lastSong: Song?
+        get() = sp.getString("ult_tema", null)?.let { runCatching { songFromJson(JSONObject(it)) }.getOrNull() }
+        set(v) {
+            sp.edit().putString("ult_tema", v?.toJson()?.toString()).apply()
+            Widget.refresh(app)
+        }
+
+    /** La última emisora que sonó (su id, sin el prefijo). */
+    var lastStation: String
+        get() = sp.getString("ult_radio", "").orEmpty()
+        set(v) {
+            if (v == lastStation) return
+            sp.edit().putString("ult_radio", v).apply()
+            Widget.refresh(app)
+        }
 
     /** Nombre con el que firmás las playlists. */
     var author: String

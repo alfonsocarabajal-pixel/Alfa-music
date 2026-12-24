@@ -137,6 +137,20 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         }
     }
 
+    // Pedido de abrir una pestaña (widget o accesos del ícono).
+    val navRequest = Nav.request.value
+    LaunchedEffect(navRequest) {
+        val r = navRequest ?: return@LaunchedEffect
+        Nav.request.value = null
+        autoOpened = true // no tapar la pestaña pedida con la cola
+        if (r == Nav.QUEUE) showQueue = true
+        else {
+            tab = r
+            openPlaylist = null
+            showQueue = false
+        }
+    }
+
     // Sugerencias mientras se escribe (con una pausa corta para no consultar en cada tecla).
     LaunchedEffect(query, focused) {
         val q = query.trim()

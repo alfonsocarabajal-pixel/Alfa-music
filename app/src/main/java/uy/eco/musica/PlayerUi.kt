@@ -29,12 +29,16 @@ class PlayerUi(val prefs: Prefs) {
         prefs.loadedId = loadedId
         prefs.loadedName = loadedName
         prefs.loadedAuthor = p?.author.orEmpty()
+        if (p != null && p.songs.isNotEmpty()) prefs.setLastPlaylist(p)
     }
 
     /** Se llama cuando la playlist cargada se guardó, renombró o borró. */
     fun onPlaylistChanged(p: Playlist?, deletedId: String? = null) {
         if (p != null && p.id == loadedId) markLoaded(p)
         if (deletedId != null && deletedId == loadedId) markLoaded(null)
+        // La copia que usa el widget también se mantiene al día.
+        if (p != null && p.id == prefs.lastPlaylistId && p.id != loadedId) prefs.setLastPlaylist(p)
+        if (deletedId != null && deletedId == prefs.lastPlaylistId) prefs.setLastPlaylist(null)
     }
 
     /** Reproduce una playlist completa desde [start], opcionalmente en orden aleatorio. */
@@ -96,6 +100,9 @@ class PlayerUi(val prefs: Prefs) {
     }
 
     fun attach(c: MediaController) {
+        // El widget puede haber cambiado la playlist cargada mientras la app estaba cerrada.
+        loadedId = prefs.loadedId
+        loadedName = prefs.loadedName
         controller = c
         c.addListener(listener)
         refresh()
@@ -145,6 +152,7 @@ class PlayerUi(val prefs: Prefs) {
             prepare()
             play()
         }
+        prefs.lastSong = song
         markLoaded(null) // la cola nueva ya no es la playlist que estaba cargada
     }
 

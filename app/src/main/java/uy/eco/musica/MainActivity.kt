@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
         }
 
         // Fecha especial: deja programado el aviso y, si corresponde, muestra el cartel.
+        // Abierta desde el widget o un acceso del ícono: va directo a esa pestaña.
+        if (savedInstanceState == null) Nav.from(intent)
+
         Especial.schedule(this)
         if (intent?.getBooleanExtra(Especial.EXTRA_SHOW, false) == true || Especial.shouldShowOnOpen(this)) {
             Especial.showNow.value = true
@@ -55,6 +58,8 @@ class MainActivity : ComponentActivity() {
                         val ok = withContext(Dispatchers.IO) { access.stillValid() }
                         if (!ok) {
                             access.clear()
+                            Widget.updateShortcuts(this@MainActivity, access)
+                            Widget.refresh(this@MainActivity)
                             ui.controller?.run { stop(); clearMediaItems() }
                             notice = "Tu acceso fue revocado o el código ya no es válido. Pedí un código nuevo."
                             unlocked = false
@@ -64,7 +69,12 @@ class MainActivity : ComponentActivity() {
 
                 Box {
                     if (unlocked) EcoScreen(ui, access)
-                    else ActivationScreen(access, notice) { notice = null; unlocked = true }
+                    else ActivationScreen(access, notice) {
+                        notice = null
+                        unlocked = true
+                        Widget.updateShortcuts(this@MainActivity, access)
+                        Widget.refresh(this@MainActivity)
+                    }
 
                     if (unlocked && Especial.showNow.value) {
                         // Pausa la música mientras se ve el cartel y la retoma al cerrarlo.
@@ -85,6 +95,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(Especial.EXTRA_SHOW, false)) Especial.showNow.value = true
+        Nav.from(intent)
     }
 
     override fun onStart() {
@@ -96,6 +107,9 @@ class MainActivity : ComponentActivity() {
             { runCatching { ui.attach(future.get()) } },
             ContextCompat.getMainExecutor(this)
         )
+        // Accesos al mantener apretado el ícono y widget al día (por si cambió el permiso de karaoke o el acceso).
+        Widget.updateShortcuts(this, access)
+        Widget.refresh(this)
         // Si hay versión nueva, se descarga sola en segundo plano.
         Thread({ runCatching { Updater.prepare(applicationContext) } }, "actualizacion").apply { isDaemon = true }.start()
     }

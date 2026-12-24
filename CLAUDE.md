@@ -16,6 +16,9 @@ El usuario pidió no generar versiones por cambios chicos: se suben a `main` con
 - **Playlists por persona** (reemplaza los grupos): app lista y probada en `prueba`, sin publicar. Orden para salir:
   1. ✔ Reglas nuevas pegadas (24/12). 2. ✔ Mudanza hecha (24/12: 12 personas, 12 compartidas, 2 de Alfa Music).
   3. Publicar la versión cuando el usuario diga (antes, volver a correr `mudanza-listas` para pasar cambios recientes de los grupos). 4. Tras 1–2 semanas, correr la mudanza otra vez (actualiza cambios hechos con versiones viejas) y cerrar los grupos con el aviso.
+- Widget de pantalla de inicio (Widget.kt: controles + última playlist, último tema y radio —la última usada o una FM sugerida del día—) y accesos rápidos del ícono (Mis playlists, Radios, Karaoke si tiene permiso): listos, salen con la versión grande.
+- Karaoke con sugerencias y letra sincronizada automáticamente (KaraokeSync.kt): sale con la versión grande.
+- Próximo proyecto (después de esta etapa): app de escritorio para Windows que reutilice el motor (módulo JVM `motor-api`/`motor`), Firebase y el contenido remoto. Tenerlo en cuenta: la lógica nueva conviene dejarla fuera de las pantallas de Android cuando se pueda.
 - «Fechas especiales» (Especial.kt / EspecialUi.kt) ya está en la app. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha.
 - Regla de `errores` pegada en Firebase el 11/12 (la compilación la verifica).
 - Mudanza del grupo principal (11/12): sus playlists pasaron a `equipos/principal/playlists`. La ubicación vieja (`grupos/G/playlists`) se vació el 11/12: solo tiene la playlist «⚠️ TU APP ESTÁ VIEJA» para las versiones viejas.
