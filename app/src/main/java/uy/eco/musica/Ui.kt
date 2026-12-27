@@ -136,14 +136,6 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
 
-    // El color de la carátula que suena (para teñir la app en modo Normal).
-    val currentThumb = ui.current?.let { remember(it.mediaId) { it.toSong().thumb } }
-    LaunchedEffect(currentThumb) {
-        Look.songColor = currentThumb?.let { url ->
-            withContext(Dispatchers.IO) { runCatching { Images.load(url)?.let { Look.dominant(it.asAndroidBitmap()) } }.getOrNull() }
-        }
-    }
-
     // Al abrir la app con una cola guardada, se muestra directamente.
     LaunchedEffect(ui.queue.isNotEmpty()) {
         if (!autoOpened && ui.queue.isNotEmpty()) {

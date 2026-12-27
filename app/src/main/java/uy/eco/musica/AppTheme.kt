@@ -214,7 +214,7 @@ private val lightLavender = lightColorScheme(
 @Composable
 fun EcoTheme(content: @Composable () -> Unit) {
     val target = when (Look.mode) {
-        ThemeMode.NORMAL -> normalScheme(Look.palette, Look.songColor)
+        ThemeMode.NORMAL -> normalScheme(Look.palette, null) // los colores son siempre los elegidos, no cambian con el tema que suena
         ThemeMode.OSCURO -> darkBlack
         ThemeMode.CLARO -> lightLavender
     }
@@ -235,16 +235,14 @@ fun EcoTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-/** El fondo de la app: en modo Normal, un brillo arriba con el color de lo que suena. */
+/** El fondo de la app: en modo Normal, un brillo arriba con el color elegido. */
 @Composable
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     val glow by animateColorAsState(
-        // La cabecera lleva el color elegido; la carátula que suena solo le da un toque.
-        if (Look.mode == ThemeMode.NORMAL) Look.palette.let { p ->
-            val base = lerp(p.high, p.primary, 0.18f)
-            Look.songColor?.let { lerp(base, it, 0.2f) } ?: base
-        } else Color.Transparent,
+        // La cabecera lleva siempre el color elegido (no cambia con la carátula que suena).
+        if (Look.mode == ThemeMode.NORMAL) Look.palette.let { p -> lerp(p.high, p.primary, 0.18f) }
+        else Color.Transparent,
         tween(900), label = "brillo",
     )
     Box(
