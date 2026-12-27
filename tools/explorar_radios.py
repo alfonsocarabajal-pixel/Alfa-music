@@ -8,7 +8,27 @@ def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
         return json.loads(r.read())
 
+def probe_hls(url, depth=0):
+    """HLS: baja la lista, sigue la primera variante y prueba el primer pedazo de audio."""
+    from urllib.parse import urljoin
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=12) as r:
+        text = r.read(200000).decode("utf-8", "ignore"); final = r.geturl()
+    lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")]
+    if not lines:
+        return {"ok": False, "error": "lista vacía"}
+    nxt = urljoin(final, lines[0])
+    if ".m3u8" in nxt and depth < 2:
+        return probe_hls(nxt, depth + 1)
+    with urllib.request.urlopen(urllib.request.Request(nxt, headers=UA), timeout=12) as r:
+        data = r.read(65536)
+    return {"ok": len(data) > 4000, "hls": True, "bytes": len(data), "segment": nxt[:120], "variant": final[:160]}
+
 def probe(url):
+    if ".m3u8" in url:
+        try:
+            return probe_hls(url)
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:120]}
     try:
         req = urllib.request.Request(url, headers={**UA, "Icy-MetaData": "0"})
         with urllib.request.urlopen(req, timeout=12) as r:
