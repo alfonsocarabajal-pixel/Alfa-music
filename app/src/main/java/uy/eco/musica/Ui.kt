@@ -562,6 +562,7 @@ internal fun SongRow(
                 if (highlighted) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surface
             )
+            .tvFocus(RoundedCornerShape(0.dp))
             .clickable(onClick = onClick)
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

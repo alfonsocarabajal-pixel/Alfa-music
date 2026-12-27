@@ -53,6 +53,12 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val played = mutableSetOf<String>()
+    private var presenceJob: kotlinx.coroutines.Job? = null
+
+    /** Tiempo real: avisa que la app está en uso (no qué suena). */
+    private fun sendPresence() {
+        scope.launch(Dispatchers.IO) { Presences.publish(this@PlaybackService) }
+    }
     private var radioSeed: String? = null
     private var retriedId: String? = null
     private var lastCount = 0
@@ -104,6 +110,7 @@ class PlaybackService : MediaSessionService() {
             .setCallback(callback)
             .build()
 
+        Access(this) // fija el usuario de este teléfono (para el tiempo real), aunque la app no esté abierta
         restoreQueue()
         publishWidget()
     }
@@ -329,6 +336,14 @@ class PlaybackService : MediaSessionService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) saveQueue() // guarda la posición al pausar
+            // Tiempo real: mientras suena, avisa cada minuto que la app está en uso.
+            presenceJob?.cancel()
+            if (isPlaying) presenceJob = scope.launch {
+                while (true) {
+                    sendPresence()
+                    kotlinx.coroutines.delay(60_000)
+                }
+            }
         }
 
         override fun onPlaybackStateChanged(state: Int) {

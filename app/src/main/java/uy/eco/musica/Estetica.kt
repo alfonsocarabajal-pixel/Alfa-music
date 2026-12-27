@@ -1,5 +1,8 @@
 package uy.eco.musica
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.border
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -62,6 +65,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // Piezas visuales que se usan en varias pantallas.
+
+/**
+ * En la tele (se maneja con el control remoto): lo que está elegido se agranda apenas y lleva un
+ * borde de color, para que se vea dónde estás parado. En el teléfono no cambia nada.
+ * Va antes del `clickable`.
+ */
+@Composable
+internal fun Modifier.tvFocus(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)): Modifier {
+    val context = LocalContext.current
+    val tv = androidx.compose.runtime.remember { Presences.isTv(context) }
+    if (!tv) return this
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, tween(150), label = "foco")
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .border(if (focused) 3.dp else 0.dp, if (focused) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+        .onFocusChanged { focused = it.hasFocus }
+}
 
 /** Una imagen de internet que llena su lugar (recortada al centro). */
 @Composable
@@ -236,6 +257,7 @@ internal fun ContinueRow(
                 Column(
                     Modifier
                         .width(112.dp)
+                        .tvFocus(RoundedCornerShape(14.dp))
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             if (r.isRadio) {

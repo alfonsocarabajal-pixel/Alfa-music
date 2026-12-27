@@ -194,6 +194,15 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
     var showErrors by remember { mutableStateOf(false) }
     var specialMenu by remember { mutableStateOf(false) }
     var errorCount by remember { mutableStateOf(0) }
+    var live by remember { mutableStateOf<Map<String, Presence>>(emptyMap()) }
+    // Tiempo real: qué está escuchando cada uno (se actualiza solo cada minuto).
+    LaunchedEffect(Unit) {
+        while (true) {
+            live = withContext(Dispatchers.IO) { runCatching { Presences.list() }.getOrNull() }
+                ?.associateBy { it.user } ?: live
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
 
 
     fun refresh() = scope.launch {
@@ -225,7 +234,8 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Invitaciones", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Solo vos ves esta pestaña · motor ${MotorHost.description.ifBlank { "sin cargar" }}",
+                    (live.values.count { it.live }.takeIf { it > 0 }?.let { "🟢 $it usando la app · " } ?: "") +
+                        "Solo vos ves esta pestaña · motor ${MotorHost.description.ifBlank { "sin cargar" }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -281,7 +291,8 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                     items(groups, key = { it.first().code }) { group ->
                         val inv = group.first()
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            InviteRow(inv, latest, main = true, onShare = { share(context, inv) }, onRevoke = { revoking = inv })
+                            InviteRow(inv, latest, main = true, onShare = { share(context, inv) }, onRevoke = { revoking = inv },
+                                live = presenceLine(live[inv.user]))
                             group.drop(1).forEach { other ->
                                 InviteRow(other, latest, main = false, onShare = { share(context, other) }, onRevoke = { revoking = other })
                             }
@@ -453,7 +464,7 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
 }
 
 @Composable
-private fun InviteRow(inv: Invite, latest: Int?, main: Boolean, onShare: () -> Unit, onRevoke: () -> Unit) {
+private fun InviteRow(inv: Invite, latest: Int?, main: Boolean, onShare: () -> Unit, onRevoke: () -> Unit, live: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -462,6 +473,13 @@ private fun InviteRow(inv: Invite, latest: Int?, main: Boolean, onShare: () -> U
     ) {
         Column(Modifier.weight(1f)) {
             if (main) Text(inv.name, style = MaterialTheme.typography.bodyLarge)
+            if (live != null) Text(
+                live,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = if (live.startsWith("🟢")) androidx.compose.ui.graphics.Color(0xFF1E9E4A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
             Text(
                 if (main) inv.pretty else "Otro código: ${inv.pretty}",
                 style = MaterialTheme.typography.bodySmall,

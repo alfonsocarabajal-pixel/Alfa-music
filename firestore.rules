@@ -88,6 +88,14 @@ service cloud.firestore {
         && request.resource.data.texto is string && request.resource.data.texto.size() <= 140
         && request.resource.data.cancion is map;
     }
+    // Tiempo real: si cada persona está usando la app (solo nombre, equipo y hora; no qué escucha).
+    match /grupos/{{GRUPO}}/presencia/{usuario} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['nombre', 'equipo', 'actualizado'])
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 40
+        && request.resource.data.equipo is string && request.resource.data.equipo.size() <= 20
+        && request.resource.data.actualizado is int;
+    }
     // Karaoke: cómo se sincroniza la letra con cada versión (lo calcula el teléfono y queda para todos).
     match /grupos/{{GRUPO}}/karaoke/{id} {
       allow read: if true;

@@ -1,5 +1,9 @@
 package uy.eco.musica
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
@@ -45,6 +49,15 @@ class MainActivity : ComponentActivity() {
 
         Especial.schedule(this)
         Dedications.schedule(this)
+        // Tiempo real: mientras la app está a la vista, avisa cada minuto que está en uso (solo lo ve el administrador).
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    withContext(Dispatchers.IO) { Presences.publish(this@MainActivity) }
+                    delay(60_000)
+                }
+            }
+        }
         if (intent?.getBooleanExtra(Dedications.EXTRA_OPEN, false) == true) Dedications.openRequest.value = true
         if (intent?.getBooleanExtra(Especial.EXTRA_SHOW, false) == true || Especial.shouldShowOnOpen(this)) {
             Especial.showNow.value = true
