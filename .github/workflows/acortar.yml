@@ -1,0 +1,18 @@
+name: Enlace corto para la tele
+
+on:
+  push:
+    branches: [acortar]
+
+jobs:
+  acortar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Crear enlaces cortos
+        run: |
+          U="https://github.com/alfonsocarabajal-pixel/Alfa-music/releases/download/prueba-155/AlfaMusic.apk"
+          for s in "https://is.gd/create.php?format=simple" "https://v.gd/create.php?format=simple"; do
+            R=$(curl -s --max-time 20 "$s&url=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$U")")
+            echo "::notice::$R"
+          done
+          R=$(curl -s --max-time 20 "https://tinyurl.com/api-create.php?url=$U"); echo "::notice::$R"
