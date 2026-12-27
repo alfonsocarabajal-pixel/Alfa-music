@@ -1,0 +1,34 @@
+name: Paisajes para la tele
+
+on:
+  push:
+    branches: [paisajes]
+  schedule:
+    - cron: "40 7 1 * *"   # el 1 de cada mes: renueva las fotos
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  paisajes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Armar la lista de fotos
+        run: python3 tools/paisajes.py
+      - name: Publicar en Firebase y guardar en el repositorio
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          pip install -q google-auth requests
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"
+          python3 tools/publicar_contenido.py
+          git config user.name github-actions; git config user.email actions@github.com
+          git add contenido/paisajes.json
+          git diff --cached --quiet || { git commit -qm "Paisajes para la tele [skip ci]"; git push -q origin HEAD:main; }
