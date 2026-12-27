@@ -50,6 +50,7 @@ fun songFromJson(o: JSONObject): Song? {
 class Prefs(context: Context) {
     private val app = context.applicationContext
     private val sp = app.getSharedPreferences("alfa", Context.MODE_PRIVATE)
+    internal val appContext: Context get() = app
 
     // ── Lo último que se escuchó (para los accesos del widget) ──
 

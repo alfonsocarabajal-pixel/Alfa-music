@@ -1,5 +1,12 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.MusicNote
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -221,7 +228,7 @@ fun PlaylistsList(
         ) {
             Text(
                 if (lists.showAll) "Playlists de todos" else "Mis playlists",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
             if (access.isAdmin) {
@@ -237,11 +244,10 @@ fun PlaylistsList(
                 lists.error != null && !lists.loadedOnce -> CenterMessage(lists.error.orEmpty())
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     if (lists.items.isEmpty()) item {
-                        Text(
-                            "Todavía no tenés playlists.\n\nArmá una cola con las canciones que quieras, abrila con " +
-                                "el botón de abajo a la derecha y guardala con 💾. Solo la ves vos, hasta que la compartas.",
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        EmptyState(
+                            Icons.AutoMirrored.Filled.QueueMusic,
+                            "Todavía no tenés playlists.\n\nArmá una cola con las canciones que quieras y guardala con 💾. " +
+                                "Solo la ves vos, hasta que la compartas.",
                         )
                     }
                     items(lists.items, key = { "m-" + it.id }) { p ->
@@ -251,13 +257,14 @@ fun PlaylistsList(
                             subtitle = describe(p, lists, access.isAdmin),
                             highlighted = p.id == current,
                             onClick = { onOpen(p.id) },
+                            art = { MosaicThumb(p.songs.map { it.thumb }, 52.dp) },
                         ) {}
                     }
                     if (lists.official.isNotEmpty() && !lists.showAll) {
                         item {
                             Text(
                                 "De Alfa Music",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleLarge,
                                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
                             )
                         }
@@ -268,6 +275,7 @@ fun PlaylistsList(
                                 subtitle = describe(p, lists, access.isAdmin),
                                 highlighted = p.id == current,
                                 onClick = { onOpen(p.id) },
+                                art = { MosaicThumb(p.songs.map { it.thumb }, 52.dp) },
                             ) {}
                         }
                     }
@@ -312,16 +320,56 @@ fun PlaylistDetail(
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+            Column(Modifier.padding(bottom = 8.dp)) {
+                // Portada grande: mosaico de carátulas a todo el ancho, que se funde con el fondo.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                ) {
+                    Mosaic(p.songs.map { it.art ?: it.thumb }, Modifier.fillMaxSize(), max = 480)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.35f),
+                                    0.35f to Color.Transparent,
+                                    1f to MaterialTheme.colorScheme.background,
+                                )
+                            )
+                    )
+                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RoundIcon(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (isOwner) {
+                            RoundIcon(onClick = { sharing = true }) {
+                                Icon(Icons.Default.PersonAdd, contentDescription = "Compartir", tint = Color.White)
+                            }
+                            RoundIcon(onClick = { renaming = true }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Cambiar nombre", tint = Color.White)
+                            }
+                            RoundIcon(onClick = { deleting = true }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Borrar playlist", tint = Color.White)
+                            }
+                        } else if (!p.official && me in p.members) {
+                            RoundIcon(onClick = { leaving = true }) {
+                                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Quitar de mi lista", tint = Color.White)
+                            }
+                        }
                     }
+                }
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             p.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -331,31 +379,22 @@ fun PlaylistDetail(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (isOwner) {
-                        IconButton(onClick = { sharing = true }) {
-                            Icon(Icons.Default.PersonAdd, contentDescription = "Compartir")
-                        }
-                        IconButton(onClick = { renaming = true }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Cambiar nombre")
-                        }
-                        IconButton(onClick = { deleting = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Borrar playlist")
-                        }
-                    } else if (!p.official && me in p.members) {
-                        IconButton(onClick = { leaving = true }) {
-                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Quitar de mi lista")
-                        }
+                    // ▶ grande, redondo.
+                    IconButton(
+                        onClick = { ui.playPlaylist(p) },
+                        enabled = p.songs.isNotEmpty(),
+                        modifier = Modifier
+                            .size(60.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(36.dp))
                     }
                 }
                 Row(
                     Modifier.padding(start = 12.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(onClick = { ui.playPlaylist(p) }, enabled = p.songs.isNotEmpty()) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Reproducir")
-                    }
                     OutlinedButton(onClick = { ui.playPlaylist(p, shuffled = true) }, enabled = p.songs.isNotEmpty()) {
                         Icon(Icons.Default.Shuffle, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
@@ -380,7 +419,7 @@ fun PlaylistDetail(
             }
         }
         if (p.songs.isEmpty()) {
-            item { CenterMessage("Esta playlist está vacía.") }
+            item { EmptyState(Icons.Default.MusicNote, "Esta playlist está vacía.") }
         }
         itemsIndexed(p.songs, key = { i, s -> "$i-${s.id}" }) { i, s ->
             SongRow(
@@ -389,6 +428,7 @@ fun PlaylistDetail(
                 subtitle = listOf(s.artist, formatTime(s.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
                 highlighted = ui.loadedId == p.id && ui.current?.mediaId == s.id,
                 onClick = { ui.playPlaylist(p, start = i) },
+                playing = if (ui.loadedId == p.id && ui.current?.mediaId == s.id) ui.isPlaying else null,
             ) {
                 if (canEdit) IconButton(onClick = {
                     update(p.copy(songs = p.songs.filterIndexed { j, _ -> j != i }), "Canción quitada")
@@ -765,4 +805,17 @@ fun CenterMessage(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** Botón redondo semitransparente para poner encima de una imagen. */
+@Composable
+private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .padding(2.dp)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.35f)),
+    ) { content() }
 }

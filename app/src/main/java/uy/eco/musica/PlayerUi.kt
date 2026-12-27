@@ -55,6 +55,7 @@ class PlayerUi(val prefs: Prefs) {
         c.prepare()
         c.play()
         markLoaded(p)
+        Recientes.playlist(prefs.appContext, p)
     }
 
     /**
@@ -214,6 +215,7 @@ class PlayerUi(val prefs: Prefs) {
         c.prepare()
         c.play()
         markLoaded(null)
+        Recientes.radio(prefs.appContext, stations[index.coerceIn(0, stations.size - 1)])
     }
 
     fun next() = controller?.seekToNextMediaItem()

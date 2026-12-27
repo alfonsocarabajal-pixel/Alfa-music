@@ -1,5 +1,8 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -126,11 +129,20 @@ fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Cola", tint = Color.White)
                 }
             }
-            Spacer(Modifier.weight(0.4f))
+            // La carátula ocupa el lugar que sobra (se achica en pantallas chicas) y «respira» mientras suena.
+            val scale = breathScale(ui.isPlaying)
             Box(
                 Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+            Box(
+                Modifier
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .shadow(24.dp, RoundedCornerShape(20.dp))
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color.White.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center,
@@ -139,7 +151,8 @@ fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit) {
                 if (img != null) Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 else Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(96.dp))
             }
-            Spacer(Modifier.height(28.dp))
+            }
+            Spacer(Modifier.height(16.dp))
             Text(
                 item.mediaMetadata.title?.toString().orEmpty(),
                 color = Color.White,
@@ -201,19 +214,43 @@ fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit) {
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                 ) {
-                    Icon(
-                        if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (ui.isPlaying) "Pausa" else "Reproducir",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(44.dp),
-                    )
+                    PlayPauseIcon(ui.isPlaying, MaterialTheme.colorScheme.onPrimary, Modifier.size(44.dp))
                 }
                 IconButton(onClick = { ui.next() }, modifier = Modifier.size(64.dp)) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = Color.White, modifier = Modifier.size(40.dp))
                 }
                 Spacer(Modifier.size(48.dp))
             }
-            Spacer(Modifier.weight(0.6f))
+            // A continuación: los próximos temas de la cola, para tocar y saltar a uno.
+            val upcoming = if (station) emptyList()
+            else ui.queue.dropWhile { it.index != ui.index }.drop(1).take(3)
+            if (upcoming.isNotEmpty()) {
+                Text(
+                    "A continuación",
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
+                )
+                upcoming.forEach { e ->
+                    val m = e.item.mediaMetadata
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { ui.playAt(e.index) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Thumb(remember(e.item.mediaId) { e.item.toSong().thumb }, 40.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(m.title?.toString().orEmpty(), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(m.artist?.toString().orEmpty(), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

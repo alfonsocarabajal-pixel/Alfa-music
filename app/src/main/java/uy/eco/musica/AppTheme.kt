@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
@@ -232,7 +233,7 @@ fun EcoTheme(content: @Composable () -> Unit) {
         surfaceContainerHigh = a(target.surfaceContainerHigh),
         surfaceContainerHighest = a(target.surfaceContainerHighest),
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = ecoType, content = content)
 }
 
 /** El fondo de la app: en modo Normal, un brillo arriba con el color elegido. */
@@ -327,5 +328,18 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } },
+    )
+}
+
+/** Tipografía con más carácter: títulos gruesos y grandes, texto secundario más liviano. */
+private val ecoType = androidx.compose.material3.Typography().let { t ->
+    val W = androidx.compose.ui.text.font.FontWeight
+    t.copy(
+        headlineSmall = t.headlineSmall.copy(fontWeight = W.ExtraBold, letterSpacing = (-0.3).sp),
+        titleLarge = t.titleLarge.copy(fontWeight = W.ExtraBold, fontSize = 24.sp, letterSpacing = (-0.3).sp),
+        titleMedium = t.titleMedium.copy(fontWeight = W.Bold, fontSize = 18.sp),
+        titleSmall = t.titleSmall.copy(fontWeight = W.SemiBold, fontSize = 15.sp),
+        bodySmall = t.bodySmall.copy(fontWeight = W.Normal),
+        labelLarge = t.labelLarge.copy(fontWeight = W.SemiBold),
     )
 }

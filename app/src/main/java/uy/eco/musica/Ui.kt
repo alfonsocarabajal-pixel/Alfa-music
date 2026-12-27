@@ -1,5 +1,7 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -255,6 +257,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                             highlighted = ui.current?.mediaId == song.id,
                             onClick = { ui.playNow(song) },
+                            playing = if (ui.current?.mediaId == song.id) ui.isPlaying else null,
                         ) {
                             if (onAdd != null) {
                                 IconButton(onClick = { onAdd(song) }) {
@@ -323,6 +326,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                                 maxLines = 1,
                                 softWrap = false,
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (tab == id) FontWeight.ExtraBold else FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = if (tabs.size > 4) 12.dp else 2.dp, vertical = 14.dp),
                             )
                         }
@@ -382,8 +386,10 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                             }
                             else -> when {
                                 showResults || loading -> SearchResults()
-                                ui.queue.isNotEmpty() -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd)
-                                else -> RecentList(recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() })
+                                ui.queue.isNotEmpty() -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd,
+                                    onOpenPlaylist = { tab = 1; openPlaylist = it })
+                                else -> RecentList(ui, recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() },
+                                    onOpenPlaylist = { tab = 1; openPlaylist = it })
                             }
                         }
                     }
@@ -522,6 +528,8 @@ internal fun SongRow(
     subtitle: String,
     highlighted: Boolean,
     onClick: () -> Unit,
+    art: (@Composable () -> Unit)? = null,
+    playing: Boolean? = null, // no null: es el tema que suena (se ven las barritas)
     action: @Composable () -> Unit,
 ) {
     Row(
@@ -535,7 +543,18 @@ internal fun SongRow(
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumb(thumb, 52.dp)
+        Box(contentAlignment = Alignment.Center) {
+            if (art != null) art() else Thumb(thumb, 52.dp)
+            if (playing != null) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                )
+                EqBars(playing, Color.White, Modifier.size(width = 15.dp, height = 18.dp))
+            }
+        }
         Column(
             Modifier
                 .weight(1f)
@@ -544,6 +563,7 @@ internal fun SongRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (highlighted) FontWeight.SemiBold else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -574,18 +594,21 @@ private fun MiniPlayer(ui: PlayerUi, onOpen: () -> Unit) {
         }
     }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.navigationBarsPadding()) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-            )
+    // Barra flotante, con esquinas redondeadas y fondo apenas translúcido («de vidrio»).
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(22.dp),
+        shadowElevation = 10.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 4.dp),
+    ) {
+        Column {
             Row(
                 Modifier
                     .clickable(onClick = onOpen) // tocar el reproductor abre «sonando ahora»
-                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // La miniatura chica (la misma de la lista, ya cargada), no la carátula grande.
@@ -598,7 +621,7 @@ private fun MiniPlayer(ui: PlayerUi, onOpen: () -> Unit) {
                     Text(
                         item.mediaMetadata.title?.toString().orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -617,22 +640,42 @@ private fun MiniPlayer(ui: PlayerUi, onOpen: () -> Unit) {
                 IconButton(onClick = { ui.previous() }) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior")
                 }
-                IconButton(onClick = { ui.toggle() }) {
-                    Icon(
-                        if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (ui.isPlaying) "Pausa" else "Reproducir",
-                    )
+                IconButton(
+                    onClick = { ui.toggle() },
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                ) {
+                    PlayPauseIcon(ui.isPlaying, MaterialTheme.colorScheme.onPrimary)
                 }
                 IconButton(onClick = { ui.next() }) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
                 }
+            }
+            // Línea fina de progreso, dentro de la barra.
+            Box(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 6.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Unit)?) {
+private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Unit)?, onOpenPlaylist: (String) -> Unit) {
     val listState = rememberLazyListState()
     // Copia local mientras se arrastra, para que la lista se acomode al instante.
     var items by remember { mutableStateOf(ui.queue) }
@@ -681,6 +724,7 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
     }
 
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        item(key = "seguir") { ContinueRow(ui, onOpenPlaylist) }
         item(key = "cabecera") {
             Row(
                 Modifier
@@ -691,7 +735,7 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (ui.loadedName.isNotBlank()) ui.loadedName else "Tu cola",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -748,6 +792,7 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
                     ).joinToString(" · "),
                     highlighted = i == ui.index || dragging,
                     onClick = { ui.playAt(i) },
+                    playing = if (i == ui.index) ui.isPlaying else null,
                 ) {
                     if (onAdd != null && !item.isStation) {
                         IconButton(onClick = { onAdd(item.toSong()) }) {
@@ -876,35 +921,39 @@ internal object RecentSearches {
 }
 
 @Composable
-private fun RecentList(recent: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
-    if (recent.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "Buscá una canción o un artista",
-                modifier = Modifier.padding(32.dp),
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun RecentList(
+    ui: PlayerUi,
+    recent: List<String>,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    onOpenPlaylist: (String) -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize()) {
+        item { ContinueRow(ui, onOpenPlaylist) }
+        if (recent.isEmpty()) {
+            item { EmptyState(Icons.Default.Search, "Buscá una canción o un artista", Modifier.padding(top = 48.dp)) }
+            return@LazyColumn
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Últimas búsquedas", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClear) { Text("Borrar") }
             }
         }
-        items(recent) { q ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onPick(q) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        item {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(q, modifier = Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+                recent.forEach { q ->
+                    AssistChip(
+                        onClick = { onPick(q) },
+                        label = { Text(q, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        shape = RoundedCornerShape(50),
+                    )
+                }
             }
         }
     }

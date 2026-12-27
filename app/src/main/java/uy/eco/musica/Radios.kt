@@ -1,5 +1,7 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.Color
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -132,46 +134,51 @@ fun RadiosScreen(ui: PlayerUi) {
             )
             return
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.id }) { station ->
+        // Fichas en cuadrícula: el logo grande y el nombre abajo.
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(shown.size, key = { shown[it].id }) { i ->
+                val station = shown[i]
                 val playing = ui.current?.mediaId == STATION_PREFIX + station.id
-                Row(
+                Column(
                     Modifier
-                        .fillMaxWidth()
-                        .clickable { ui.playStations(shown, shown.indexOf(station)) }
-                        .background(
-                            if (playing) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surface
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { ui.playStations(shown, i) }
+                        .background(if (playing) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    StationLogo(station)
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp)
-                    ) {
-                        Text(
-                            station.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            station.dial,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        StationLogo(station)
+                        if (playing) Box(
+                            Modifier
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .padding(horizontal = 5.dp, vertical = 4.dp)
+                        ) {
+                            EqBars(ui.isPlaying, Color.White, Modifier.size(width = 13.dp, height = 14.dp))
+                        }
                     }
-                    if (playing) {
-                        Icon(
-                            Icons.Default.GraphicEq,
-                            contentDescription = "Sonando",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Text(
+                        station.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Text(
+                        station.dial,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -183,17 +190,35 @@ fun RadiosScreen(ui: PlayerUi) {
 private fun StationLogo(station: Station) {
     Box(
         Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             station.band,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Black,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        if (station.logo != null) Thumb(station.logo, 48.dp, placeholder = false)
+        if (station.logo != null) CoverLogo(station.logo)
+    }
+}
+
+/** El logo entero (sin recortar), sobre fondo blanco, como una ficha. */
+@Composable
+private fun CoverLogo(url: String) {
+    val image by androidx.compose.runtime.produceState(Images.cached(url), url) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Images.load(url) }.getOrNull() }
+    }
+    image?.let {
+        Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Image(
+                it, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(6.dp),
+            )
+        }
     }
 }
