@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) Nav.from(intent)
 
         Especial.schedule(this)
+        Dedications.schedule(this)
+        if (intent?.getBooleanExtra(Dedications.EXTRA_OPEN, false) == true) Dedications.openRequest.value = true
         if (intent?.getBooleanExtra(Especial.EXTRA_SHOW, false) == true || Especial.shouldShowOnOpen(this)) {
             Especial.showNow.value = true
         }
@@ -102,6 +104,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(Especial.EXTRA_SHOW, false)) Especial.showNow.value = true
+        if (intent.getBooleanExtra(Dedications.EXTRA_OPEN, false)) Dedications.openRequest.value = true
         Nav.from(intent)
     }
 

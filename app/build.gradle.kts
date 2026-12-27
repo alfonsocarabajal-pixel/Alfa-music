@@ -105,6 +105,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3") // radios argentinas en HLS
+    implementation("androidx.work:work-runtime-ktx:2.10.1") // revisa dedicatorias nuevas en segundo plano
 
     // Interfaz
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))

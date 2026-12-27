@@ -79,6 +79,15 @@ service cloud.firestore {
         && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
         && request.resource.data.participantes is list;
     }
+    // Dedicatorias: un tema de una persona a otra, con unas palabras (las lee quien la recibe).
+    match /grupos/{{GRUPO}}/dedicatorias/{id} {
+      allow read, delete: if true;
+      allow create: if request.resource.data.keys().hasOnly(['de', 'deNombre', 'para', 'cancion', 'texto', 'creada'])
+        && request.resource.data.para is string && request.resource.data.para.size() <= 40
+        && request.resource.data.deNombre is string && request.resource.data.deNombre.size() <= 40
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 140
+        && request.resource.data.cancion is map;
+    }
     // Karaoke: cómo se sincroniza la letra con cada versión (lo calcula el teléfono y queda para todos).
     match /grupos/{{GRUPO}}/karaoke/{id} {
       allow read: if true;

@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.shadow
@@ -66,7 +67,7 @@ import kotlinx.coroutines.withContext
  * moverse dentro del tema y los controles grandes. Se cierra con «atrás», la flecha o deslizando hacia abajo.
  */
 @Composable
-fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit, onIdentify: () -> Unit = {}) {
+fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit, onIdentify: () -> Unit = {}, onDedicate: ((Song) -> Unit)? = null) {
     val item = ui.current
     if (item == null) {
         LaunchedEffect(Unit) { onClose() }
@@ -92,6 +93,9 @@ fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit, onI
     }
 
     val image by produceState(Images.cached(bigUrl ?: "", 720), bigUrl) {
+        // Cambió el tema: se muestra la carátula nueva (si ya está guardada) o se baja.
+        // Antes quedaba la del tema anterior porque solo se cargaba si no había ninguna.
+        value = bigUrl?.let { Images.cached(it, 720) }
         if (bigUrl != null && value == null) value = withContext(Dispatchers.IO) { runCatching { Images.load(bigUrl, 720) }.getOrNull() }
     }
 
@@ -126,6 +130,9 @@ fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit, onI
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                 )
+                if (!station && onDedicate != null) IconButton(onClick = { onDedicate(song) }) {
+                    Icon(Icons.Default.CardGiftcard, contentDescription = "Dedicar", tint = Color.White)
+                }
                 IconButton(onClick = onQueue) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Cola", tint = Color.White)
                 }

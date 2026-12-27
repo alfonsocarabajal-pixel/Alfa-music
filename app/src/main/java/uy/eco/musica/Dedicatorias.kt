@@ -1,0 +1,300 @@
+package uy.eco.musica
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/** Un tema que alguien le dedicó a otra persona del grupo. */
+data class Dedication(
+    val id: String,
+    val from: String,
+    val fromName: String,
+    val to: String,
+    val song: Song,
+    val text: String,
+    val created: Long,
+)
+
+/**
+ * Dedicatorias: se guardan en Firebase (`dedicatorias`). El teléfono de quien la recibe se
+ * fija cada 15 minutos (y al abrir la app) si tiene nuevas, y avisa con una notificación.
+ */
+object Dedications {
+    private const val CHANNEL = "dedicatorias"
+    const val EXTRA_OPEN = "abrir_dedicatorias"
+    private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000 // las de más de un mes ya no se muestran
+
+    /** Pedido de mostrar las recibidas (desde la notificación). */
+    val openRequest = mutableStateOf(false)
+
+    private val path get() = "${Cloud.groupPath}/dedicatorias"
+
+    fun send(to: AppUser, song: Song, text: String) {
+        val now = System.currentTimeMillis()
+        val id = Cloud.newId(20)
+        val cancion = JSONObject().put("mapValue", JSONObject().put("fields", JSONObject()
+            .put("id", Cloud.str(song.id))
+            .put("t", Cloud.str(song.title.take(150)))
+            .put("a", Cloud.str(song.artist.take(100)))
+            .put("d", JSONObject().put("integerValue", song.durationSec.toString()))
+            .put("th", Cloud.str(song.thumb.orEmpty()))
+            .put("art", Cloud.str(song.art.orEmpty()))))
+        Cloud.commit(
+            JSONObject().put(
+                "update", JSONObject().put("name", "$path/$id").put(
+                    "fields", JSONObject()
+                        .put("de", Cloud.str(Cloud.userId))
+                        .put("deNombre", Cloud.str(Cloud.userName.ifBlank { "Alguien" }.take(40)))
+                        .put("para", Cloud.str(to.id))
+                        .put("cancion", cancion)
+                        .put("texto", Cloud.str(text.trim().take(140)))
+                        .put("creada", JSONObject().put("integerValue", now.toString()))
+                )
+            ).put("currentDocument", JSONObject().put("exists", false))
+        )
+    }
+
+    /** Las que me dedicaron (el último mes), la más nueva primero. */
+    fun forMe(): List<Dedication> {
+        if (Cloud.userId.isBlank()) return emptyList()
+        val q = JSONObject().put(
+            "structuredQuery", JSONObject()
+                .put("from", JSONArray().put(JSONObject().put("collectionId", "dedicatorias")))
+                .put("where", JSONObject().put("fieldFilter", JSONObject()
+                    .put("field", JSONObject().put("fieldPath", "para"))
+                    .put("op", "EQUAL")
+                    .put("value", Cloud.str(Cloud.userId))))
+        )
+        val res = JSONArray(Cloud.http("POST", "${Cloud.API}${Cloud.groupPath}:runQuery", q.toString()))
+        val out = mutableListOf<Dedication>()
+        val cutoff = System.currentTimeMillis() - MAX_AGE_MS
+        for (i in 0 until res.length()) {
+            val d = res.optJSONObject(i)?.optJSONObject("document") ?: continue
+            val f = d.optJSONObject("fields") ?: continue
+            fun s(o: JSONObject?, k: String) = o?.optJSONObject(k)?.optString("stringValue").orEmpty()
+            val c = f.optJSONObject("cancion")?.optJSONObject("mapValue")?.optJSONObject("fields")
+            val songId = s(c, "id").takeIf { it.length == 11 } ?: continue
+            val created = f.optJSONObject("creada")?.optString("integerValue")?.toLongOrNull() ?: 0
+            if (created < cutoff) continue
+            out += Dedication(
+                id = d.optString("name").substringAfterLast('/'),
+                from = s(f, "de"),
+                fromName = s(f, "deNombre").ifBlank { "Alguien" },
+                to = s(f, "para"),
+                song = Song(
+                    songId, s(c, "t"), s(c, "a"),
+                    c?.optJSONObject("d")?.optString("integerValue")?.toLongOrNull() ?: 0,
+                    s(c, "th").ifBlank { null }, s(c, "art").ifBlank { null },
+                ),
+                text = s(f, "texto"),
+                created = created,
+            )
+        }
+        return out.sortedByDescending { it.created }
+    }
+
+    // ── Cuáles ya se avisaron / ya se vieron en la app (en este teléfono) ──
+
+    private fun sp(c: Context) = c.applicationContext.getSharedPreferences("dedicatorias", Context.MODE_PRIVATE)
+    private fun set(c: Context, key: String) = sp(c).getStringSet(key, emptySet()).orEmpty()
+    private fun add(c: Context, key: String, ids: Collection<String>) =
+        sp(c).edit().putStringSet(key, (set(c, key) + ids).toList().takeLast(300).toSet()).apply()
+
+    fun unseen(c: Context, list: List<Dedication>) = list.filter { it.id !in set(c, "vistas") }
+    fun markSeen(c: Context, list: List<Dedication>) {
+        add(c, "vistas", list.map { it.id }); add(c, "avisadas", list.map { it.id })
+    }
+
+    /** Revisa si hay dedicatorias nuevas y avisa con una notificación por cada una. */
+    fun checkAndNotify(c: Context) {
+        val fresh = forMe().filter { it.id !in set(c, "avisadas") && it.id !in set(c, "vistas") }
+        if (fresh.isEmpty()) return
+        fresh.take(5).forEach { notify(c, it) }
+        add(c, "avisadas", fresh.map { it.id })
+    }
+
+    private fun notify(ctx: Context, d: Dedication) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Dedicatorias", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(
+            ctx, 40,
+            Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = "«${d.song.title}» — ${d.song.artist}" + if (d.text.isNotBlank()) "\n“${d.text}”" else ""
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("${d.fromName} te dedicó un tema 🎁")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        runCatching { nm.notify(1000 + (d.id.hashCode() and 0xFFFF), n) }
+    }
+
+    /** Deja programada la revisión cada 15 minutos (con internet). */
+    fun schedule(c: Context) {
+        val req = PeriodicWorkRequestBuilder<DedicationWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        runCatching {
+            WorkManager.getInstance(c.applicationContext)
+                .enqueueUniquePeriodicWork("dedicatorias", ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+    }
+}
+
+/** La revisión en segundo plano. */
+class DedicationWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val access = Access(applicationContext) // fija el usuario de este teléfono
+        if (!Cloud.enabled || !access.activated || Cloud.userId.isBlank()) return@withContext Result.success()
+        runCatching { Dedications.checkAndNotify(applicationContext) }
+        Result.success()
+    }
+}
+
+/** «Dedicar»: elegís a quién y escribís unas palabras. */
+@Composable
+fun DedicateDialog(song: Song, onDismiss: () -> Unit, notify: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var people by remember { mutableStateOf<List<AppUser>?>(null) }
+    var to by remember { mutableStateOf<AppUser?>(null) }
+    var text by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        people = withContext(Dispatchers.IO) { runCatching { Cloud.users() }.getOrDefault(emptyList()) }
+            .filter { it.id != Cloud.userId && it.active }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        icon = { Icon(Icons.Default.CardGiftcard, contentDescription = null) },
+        title = { Text("Dedicar «${song.title}»", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                Text("¿A quién?", style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                    when (val p = people) {
+                        null -> Text("Cargando…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> if (p.isEmpty()) Text("No hay a quién dedicarle todavía.") else p.forEach { u ->
+                            Row(Modifier.fillMaxWidth().clickable { to = u }, verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = to?.id == u.id, onClick = { to = u })
+                                Text(u.name)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(140) },
+                    label = { Text("Dedicatoria (opcional)") },
+                    supportingText = { Text("${text.length}/140") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(enabled = to != null && !busy, onClick = {
+                val target = to ?: return@Button
+                busy = true
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { runCatching { Dedications.send(target, song, text) } }.isSuccess
+                    busy = false
+                    if (ok) {
+                        notify("Le dedicaste «${song.title}» a ${target.name} 🎁")
+                        onDismiss()
+                    } else notify("No se pudo enviar. Revisá la conexión.")
+                }
+            }) { Text(if (busy) "Enviando…" else "Dedicar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } },
+    )
+}
+
+/** «Te dedicaron»: las dedicatorias nuevas, con el botón para escuchar el tema. */
+@Composable
+fun ReceivedDialog(list: List<Dedication>, ui: PlayerUi, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.CardGiftcard, contentDescription = null) },
+        title = { Text(if (list.size == 1) "${list[0].fromName} te dedicó un tema" else "Te dedicaron ${list.size} temas") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                list.forEach { d ->
+                    if (list.size > 1) Text(d.fromName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Thumb(d.song.thumb, 52.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(d.song.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(d.song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Button(onClick = { ui.playNow(d.song); onDismiss() }) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(2.dp))
+                            Text("Escuchar")
+                        }
+                    }
+                    if (d.text.isNotBlank()) Text("“${d.text}”", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
+}

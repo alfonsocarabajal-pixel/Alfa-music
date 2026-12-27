@@ -138,6 +138,17 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
+    var dedicate by remember { mutableStateOf<Song?>(null) }
+    var received by remember { mutableStateOf<List<Dedication>>(emptyList()) }
+    // Dedicatorias nuevas: al abrir la app (o desde su notificación) se muestran.
+    val openDedications = Dedications.openRequest.value
+    LaunchedEffect(openDedications) {
+        if (!Cloud.enabled) return@LaunchedEffect
+        val all = withContext(Dispatchers.IO) { runCatching { Dedications.forMe() }.getOrDefault(emptyList()) }
+        val fresh = Dedications.unseen(context, all)
+        received = if (fresh.isNotEmpty()) fresh else if (openDedications) all.take(3) else emptyList()
+        Dedications.openRequest.value = false
+    }
 
     // Al abrir la app con una cola guardada, se muestra directamente.
     LaunchedEffect(ui.queue.isNotEmpty()) {
@@ -405,12 +416,17 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
 
     // Pantallas grandes, encima de todo.
     if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; tab = 0; showResults = false },
-        onIdentify = { identify = true })
+        onIdentify = { identify = true }, onDedicate = if (Cloud.enabled) ({ dedicate = it }) else null)
     if (Look.karaokeFull && ui.current?.karaokeQuery != null) KaraokeFullScreen(ui)
     } // AppBackground
 
     if (showPrefs) PreferencesDialog(onDismiss = { showPrefs = false })
     if (identify) IdentifyDialog(ui, onAdd = onAdd, onDismiss = { identify = false })
+    dedicate?.let { s -> DedicateDialog(s, onDismiss = { dedicate = null }, notify = notify) }
+    if (received.isNotEmpty()) ReceivedDialog(received, ui, onDismiss = {
+        Dedications.markSeen(context, received)
+        received = emptyList()
+    })
     if (showSave) {
         SaveQueueDialog(ui, lists, onDismiss = { showSave = false }, notify = notify)
     }
