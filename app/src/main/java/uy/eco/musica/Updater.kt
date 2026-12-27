@@ -28,8 +28,48 @@ object Updater {
 
     data class Release(val version: Int, val apkUrl: String)
 
+    /**
+     * Versiones de prueba (solo el administrador, desde Preferencias): además de las publicadas,
+     * el teléfono o la tele del administrador reciben solos los instaladores «prueba-N».
+     */
+    @Volatile var testChannel = false
+
+    fun loadTestChannel(c: Context) { testChannel = prefs(c).getBoolean("pruebas", false) }
+    fun setTestChannel(c: Context, v: Boolean) {
+        testChannel = v
+        prefs(c).edit().putBoolean("pruebas", v).apply()
+    }
+
+    /** La más nueva entre las publicadas y las de prueba. Bloquea. */
+    private fun checkWithTests(): Release? {
+        val conn = URL("https://api.github.com/repos/alfonsocarabajal-pixel/Alfa-music/releases?per_page=15").openConnection() as HttpURLConnection
+        return try {
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 10_000
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            if (conn.responseCode != 200) return null
+            val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+            (0 until arr.length()).mapNotNull { i ->
+                val r = arr.getJSONObject(i)
+                val tag = r.optString("tag_name")
+                val v = (tag.removePrefix("v").toIntOrNull() ?: tag.removePrefix("prueba-").toIntOrNull()) ?: return@mapNotNull null
+                if (!tag.startsWith("v") && !tag.startsWith("prueba-")) return@mapNotNull null
+                val assets = r.optJSONArray("assets") ?: return@mapNotNull null
+                val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+                    .firstOrNull { it.optString("name").endsWith(".apk") }
+                    ?.optString("browser_download_url")?.ifBlank { null } ?: return@mapNotNull null
+                Release(v, apk)
+            }.maxByOrNull { it.version }?.takeIf { it.version > BuildConfig.VERSION_CODE }
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** Devuelve la versión nueva si hay una más reciente que la instalada. Bloquea. */
     fun check(): Release? {
+        if (testChannel) return checkWithTests()
         val conn = URL(LATEST).openConnection() as HttpURLConnection
         return try {
             conn.connectTimeout = 10_000

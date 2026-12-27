@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
         Widget.updateShortcuts(this, access)
         Widget.refresh(this)
         // Si hay versión nueva, se descarga sola en segundo plano.
+        Updater.loadTestChannel(this)
         Thread({ runCatching { Updater.prepare(applicationContext) } }, "actualizacion").apply { isDaemon = true }.start()
     }
 

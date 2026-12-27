@@ -42,8 +42,12 @@ class PlayerUi(val prefs: Prefs) {
 
     /** Vuelve a lo que se estaba escuchando antes de la radio (desde [start], o donde había quedado). */
     fun resumeMusic(start: Int? = null) {
-        val c = controller ?: return
         val m = pausedMusic ?: return
+        if (TvRemote.active) {
+            TvRemote.playSongs(m.songs.map { it.first }, (start ?: m.index).coerceIn(0, m.songs.size - 1), playlistId = m.playlistId, playlistName = m.playlistName)
+            return
+        }
+        val c = controller ?: return
         val items = m.songs.map { (song, radio) -> song.toMediaItem(radio) }
         if (items.isEmpty()) return
         c.shuffleModeEnabled = false
@@ -288,6 +292,12 @@ class PlayerUi(val prefs: Prefs) {
     }
 
     fun playAt(i: Int) {
+        // Conectado a la tele: le manda la cola tal como se ve, empezando por ese tema.
+        if (TvRemote.active) {
+            val start = queue.indexOfFirst { it.index == i }.coerceAtLeast(0)
+            if (queue.none { it.item.isStation }) TvRemote.playSongs(queue.map { it.item.toSong() }, start, playlistId = loadedId, playlistName = loadedName)
+            return
+        }
         controller?.run {
             seekTo(i, 0)
             play()

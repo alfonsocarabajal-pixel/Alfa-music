@@ -235,7 +235,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         add(1 to "Playlists")
         add(4 to "Radios")
         add(3 to "Karaoke")
-        if (access.isAdmin) add(2 to "Invitaciones")
+        if (access.isAdmin && !Presences.isTv(context)) add(2 to "Invitaciones") // en la tele no se muestra
     }
     val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)) { tabs.size }
     // Tocar una pestaña (o abrirla desde el widget) mueve las páginas; deslizar cambia la pestaña.

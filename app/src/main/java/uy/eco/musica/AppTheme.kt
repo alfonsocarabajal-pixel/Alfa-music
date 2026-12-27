@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.sp
@@ -350,7 +351,7 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Preferencias") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text("Cómo se ve la app", style = MaterialTheme.typography.titleSmall)
                 ThemeMode.entries.forEach { m ->
                     Row(
@@ -401,6 +402,28 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 48.dp, bottom = 4.dp),
                     )
+                }
+                // Solo el administrador: recibir también los instaladores de prueba (celular y tele).
+                if (Access(context).isAdmin) {
+                    var tests by androidx.compose.runtime.remember { mutableStateOf(Updater.testChannel) }
+                    Text("Actualizaciones", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { tests = !tests; Updater.setTestChannel(context, tests) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Recibir versiones de prueba", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Este equipo se actualiza solo también con los instaladores de prueba (solo vos ves esta opción).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = tests, onCheckedChange = { tests = it; Updater.setTestChannel(context, it) })
+                    }
                 }
             }
         },
