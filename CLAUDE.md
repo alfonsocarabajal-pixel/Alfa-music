@@ -13,7 +13,11 @@
 ## Cambios guardados sin publicar (salen con la próxima versión)
 El usuario pidió no generar versiones por cambios chicos: se suben a `main` con `[skip ci]` y se publican junto con el próximo cambio que sí genere versión.
 **Ojo:** la revisión diaria publica un motor nuevo cuando sale un extractor nuevo (eso no publica la app). Avisarle al usuario qué cambios pendientes hay.
-- (Nada pendiente: se publicó la versión del 27/12.)
+- prueba-150 (27/12), sin publicar:
+  - Radios: «¿Qué tema es?» con el título que manda la emisora (ICY / ID3 en HLS, `onMetadata` en el servicio → `replaceMediaItem` con artista «🎵 …» y extra `eco_al_aire`; se ve en app, notificación y reloj). `IdentifyDialog` busca en streaming: escuchar, agregar a playlist o «Para después» (a la música en pausa). Tarjeta «al aire» arriba en Radios. Las radios que no mandan título no se pueden identificar (no hay reconocimiento por audio).
+  - Música mientras suena una radio: se guarda la cola de streaming (`QueueState.saveMusic`, prefs `cola/musica`) y la pestaña muestra «Lo que estabas escuchando» con «Volver a la música».
+  - Dedicatorias (`Dedicatorias.kt`): botón 🎁 en Sonando ahora → a quién + texto (≤140). Firebase `grupos/G/dedicatorias` (regla publicada 27/12). WorkManager cada 15 min avisa con notificación; al abrir la app se muestran las nuevas.
+  - Arreglo: la carátula de Sonando ahora no cambiaba al pasar de tema.
 
 ## Publicado el 27/12
 Arrastrar temas en la cola (dejándolo apretado), audio de a pedazos contra los cortes 403 de YouTube, errores más claros, invitaciones agrupadas por persona, colores fijos (sin teñir con la carátula), estética nueva (portadas, barra flotante, animaciones, Seguir escuchando, radios en grilla), 4 colores con degradé y 10 radios argentinas (lista de radios publicada en Firebase con las AR).
