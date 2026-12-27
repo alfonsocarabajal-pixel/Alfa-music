@@ -16,6 +16,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Buscar y probar emisoras
+        env:
+          PAIS: ${{ vars.PAIS_RADIOS || 'AR' }}
         run: python tools/explorar_radios.py $(cat tools/radios-extra.txt 2>/dev/null || true)
       - name: Guardar resultado en la rama datos-radios
         run: |

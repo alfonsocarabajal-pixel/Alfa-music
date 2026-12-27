@@ -1,5 +1,6 @@
-"""Busca emisoras de Uruguay en radio-browser.info y prueba si cada transmisión responde."""
-import json, sys, urllib.request, concurrent.futures as cf
+"""Busca emisoras (Uruguay, o el país de PAIS) en radio-browser.info y prueba si cada transmisión responde."""
+import json, os, sys, urllib.request, concurrent.futures as cf
+PAIS = os.environ.get("PAIS", "UY")
 
 UA = {"User-Agent": "AlfaMusic/1.0"}
 
@@ -20,7 +21,7 @@ def probe(url):
 stations = []
 for host in ("de1", "fi1", "nl1", "at1"):
     try:
-        stations = get(f"https://{host}.api.radio-browser.info/json/stations/bycountrycodeexact/UY"
+        stations = get(f"https://{host}.api.radio-browser.info/json/stations/bycountrycodeexact/{PAIS}"
                        "?order=clickcount&reverse=true&limit=500")
         break
     except Exception as e:
