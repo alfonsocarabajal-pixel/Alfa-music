@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -260,7 +261,13 @@ fun TvRemoteScreen(onClose: () -> Unit) {
  * tener que bajar toda la lista con el control. «Atrás» desde cualquier lado trae el foco acá.
  */
 @Composable
-fun TvTopControls(ui: PlayerUi, playFocus: androidx.compose.ui.focus.FocusRequester, onFocusInside: (Boolean) -> Unit, onOpen: () -> Unit) {
+fun TvTopControls(
+    ui: PlayerUi,
+    playFocus: androidx.compose.ui.focus.FocusRequester,
+    onFocusInside: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+    onLandscape: (() -> Unit)? = null,
+) {
     val item = ui.current ?: return
     Row(
         Modifier.onFocusChanged { onFocusInside(it.hasFocus) },
@@ -284,6 +291,9 @@ fun TvTopControls(ui: PlayerUi, playFocus: androidx.compose.ui.focus.FocusReques
         ) { PlayPauseIcon(ui.isPlaying, MaterialTheme.colorScheme.onPrimary) }
         IconButton(onClick = { ui.next() }, modifier = Modifier.tvFocus(CircleShape)) {
             Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
+        }
+        if (onLandscape != null) IconButton(onClick = onLandscape, modifier = Modifier.tvFocus(CircleShape)) {
+            Icon(Icons.Default.Landscape, contentDescription = "Fotos de paisajes")
         }
     }
 }

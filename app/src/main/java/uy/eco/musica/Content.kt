@@ -22,6 +22,9 @@ object Content {
     /** Fondos del widget para fechas especiales, desde Firebase (null si no hay). */
     fun cachedBackgrounds(context: Context): String? = prefs(context).getString("fondos", null)
 
+    /** Fotos de paisajes para la tele (null si no hay). */
+    fun cachedLandscapes(context: Context): String? = prefs(context).getString("paisajes", null)
+
     /** Radios guardadas desde Firebase (null si no hay). */
     fun cachedStations(context: Context): String? = prefs(context).getString("radios", null)
 
@@ -36,6 +39,12 @@ object Content {
             if (runCatching { JSONArray(json).length() > 0 }.getOrDefault(false)) {
                 p.edit().putString("radios", json).apply()
                 Stations.reset()
+            }
+        }
+        fetch("paisajes")?.let { json ->
+            if (runCatching { JSONArray(json).length() > 0 }.getOrDefault(false)) {
+                p.edit().putString("paisajes", json).apply()
+                Landscapes.reset()
             }
         }
         fetch("fondos")?.let { json ->

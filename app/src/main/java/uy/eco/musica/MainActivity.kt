@@ -118,6 +118,17 @@ class MainActivity : ComponentActivity() {
      * Teclas del control remoto (tele) o del teclado: reproducir/pausa, siguiente y anterior.
      * Canal + y canal − también pasan de tema (muchos controles de tele no tienen teclas de música).
      */
+    // Cualquier tecla del control o toque cuenta como «está usando la tele» (para el modo paisaje).
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        Landscapes.touch()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        Landscapes.touch()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         if (ui.current == null && !TvRemote.active) return super.onKeyDown(keyCode, event)
         val tv = TvRemote.active

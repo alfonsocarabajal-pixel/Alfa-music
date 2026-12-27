@@ -403,6 +403,28 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.padding(start = 48.dp, bottom = 4.dp),
                     )
                 }
+                // En la tele: fotos de paisajes mientras suena música.
+                if (Presences.isTv(context)) {
+                    var scenic by androidx.compose.runtime.remember { mutableStateOf(Landscapes.enabled(context)) }
+                    Text("Tele", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { scenic = !scenic; Landscapes.setEnabled(context, scenic) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Fotos de paisajes", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Mientras suena música, después de 1 minuto sin tocar el control aparecen fotos de paisajes. También con el botón 🏞 de arriba.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = scenic, onCheckedChange = { scenic = it; Landscapes.setEnabled(context, it) })
+                    }
+                }
                 // Solo el administrador: recibir también los instaladores de prueba (celular y tele).
                 if (Access(context).isAdmin) {
                     var tests by androidx.compose.runtime.remember { mutableStateOf(Updater.testChannel) }
