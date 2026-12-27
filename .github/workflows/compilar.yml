@@ -96,10 +96,14 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew testDebugUnitTest :karaoke:test --stacktrace \
-            -PnpeVersion=${{ needs.revisar.outputs.npe }} \
-            -PmotorBuild=${{ github.run_number }} \
-            -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP" 2>&1 | tee "$RUNNER_TEMP/pruebas.txt" || {
+          pruebas() {
+            ./gradlew testDebugUnitTest :karaoke:test --stacktrace \
+              -PnpeVersion=${{ needs.revisar.outputs.npe }} \
+              -PmotorBuild=${{ github.run_number }} \
+              -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP" 2>&1 | tee "$RUNNER_TEMP/pruebas.txt"
+          }
+          # Robolectric baja un archivo de internet la primera vez y a veces se corta: se reintenta una vez.
+          pruebas || { grep -q MavenArtifactFetcher "$RUNNER_TEMP/pruebas.txt" && echo "Reintento (falló una descarga de Robolectric)" && pruebas; } || {
             # Errores de compilación y pruebas fallidas, visibles como avisos (sin datos secretos).
             grep -E '^e: |FAILED|AssertionError|Exception' "$RUNNER_TEMP/pruebas.txt" | grep -v '^\s*at ' \
               | head -25 | sed 's#.*/\(app\|karaoke\)/src/#\1/src/#' | sed 's/^/::error::/'
