@@ -28,6 +28,9 @@ data class Invite(
     val seen: Long = 0,     // última vez que abrió la app
     val karaoke: Boolean = false, // ¿ve la pestaña Karaoke?
     val user: String = "",  // la persona (varios códigos pueden ser de la misma)
+    val tv: String = "",    // la tele donde también se usa este código (además del teléfono)
+    val tvModel: String = "",
+    val tvSeen: Long = 0,
 ) {
     val pretty: String get() = code
 }
@@ -40,6 +43,9 @@ data class Invite(
  * administrador (que no está dentro de la app) puede crear, mover o revocar códigos.
  */
 class Access(context: Context) {
+
+    /** Esta app corre en una tele: el código se ata al lugar «tele» de la invitación (el teléfono sigue con el suyo). */
+    private val onTv = Presences.isTv(context)
 
     private val sp = context.applicationContext.getSharedPreferences("acceso", Context.MODE_PRIVATE)
 
@@ -144,7 +150,20 @@ class Access(context: Context) {
                     "Ese código no existe o fue bloqueado. Fijate que sea el último que te mandaron.",
                     "No existe o fue bloqueado",
                 )
-                when (inv.device) {
+                if (onTv) {
+                    // En la tele: el mismo código del celular sirve también para UNA tele.
+                    when {
+                        inv.device == deviceId || inv.tv == deviceId -> Unit
+                        inv.tv.isEmpty() -> {
+                            step = "activar el código en esta tele"
+                            claimTv(c)
+                        }
+                        else -> return reject(
+                            "Ese código ya se usó en otra tele. Pedile uno nuevo a quien te invitó.",
+                            "Ya usado en otra tele",
+                        )
+                    }
+                } else when (inv.device) {
                     deviceId -> Unit
                     "" -> {
                         step = "activar el código en este teléfono"
@@ -200,7 +219,7 @@ class Access(context: Context) {
             code.isBlank() -> false
             else -> {
                 val inv = getInvite(code)
-                if (inv != null && inv.device == deviceId) {
+                if (inv != null && (inv.device == deviceId || (onTv && inv.tv == deviceId))) {
                     if (inv.karaoke != karaoke) saveKaraoke(inv.karaoke)
                     if (inv.name != displayName) saveName(inv.name)
                     // Al actualizar desde una versión con grupos, o si el administrador reasignó la invitación.
@@ -287,8 +306,36 @@ class Access(context: Context) {
         )
     }
 
+    /** La tele toma su lugar en la invitación (el del teléfono no se toca). */
+    private fun claimTv(c: String) {
+        val fields = JSONObject()
+            .put("tele", str(deviceId))
+            .put("tele_modelo", str(model))
+            .put("tele_activada", int(System.currentTimeMillis()))
+        Cloud.commit(
+            JSONObject()
+                .put("update", JSONObject().put("name", invitePath(c)).put("fields", fields))
+                .put("updateMask", mask("tele", "tele_modelo", "tele_activada"))
+                .put("currentDocument", JSONObject().put("exists", true))
+        )
+    }
+
     /** Anota en la invitación qué versión tiene este teléfono y cuándo abrió la app. */
     private fun reportUse() {
+        if (onTv) {
+            val inv = getInvite(code)
+            if (inv?.device != deviceId) { // la tele usa su propio lugar
+                Cloud.commit(
+                    JSONObject()
+                        .put("update", JSONObject().put("name", invitePath(code)).put("fields", JSONObject()
+                            .put("tele_version", int(BuildConfig.VERSION_CODE.toLong()))
+                            .put("tele_visto", int(System.currentTimeMillis()))))
+                        .put("updateMask", mask("tele_version", "tele_visto"))
+                        .put("currentDocument", JSONObject().put("exists", true))
+                )
+                return
+            }
+        }
         val fields = JSONObject()
             .put("version", int(BuildConfig.VERSION_CODE.toLong()))
             .put("visto", int(System.currentTimeMillis()))
@@ -314,6 +361,9 @@ class Access(context: Context) {
         seen = f?.long("visto") ?: 0,
         karaoke = f?.optJSONObject("karaoke")?.optBoolean("booleanValue") == true,
         group = f?.str("grupo").orEmpty().ifBlank { MAIN_GROUP }, // las invitaciones viejas son del grupo principal
+        tv = f?.str("tele").orEmpty(),
+        tvModel = f?.str("tele_modelo").orEmpty(),
+        tvSeen = f?.long("tele_visto") ?: 0,
     )
 
     private fun listDocs(path: String): List<Pair<String, JSONObject?>> {
@@ -344,6 +394,7 @@ class Access(context: Context) {
             else issued.copy(user = u,
                 device = live.device, model = live.model, activated = live.activated,
                 group = live.group, version = live.version, seen = live.seen, karaoke = live.karaoke,
+                tv = live.tv, tvModel = live.tvModel, tvSeen = live.tvSeen,
             )
         }
         .sortedWith(

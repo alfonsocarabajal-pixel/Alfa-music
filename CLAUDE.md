@@ -13,7 +13,7 @@
 ## Cambios guardados sin publicar (salen con la próxima versión)
 El usuario pidió no generar versiones por cambios chicos: se suben a `main` con `[skip ci]` y se publican junto con el próximo cambio que sí genere versión.
 **Ojo:** la revisión diaria publica un motor nuevo cuando sale un extractor nuevo (eso no publica la app). Avisarle al usuario qué cambios pendientes hay.
-- (Nada pendiente: se publicó la segunda versión del 27/12.)
+- prueba (27/12), sin publicar: el mismo código del celular sirve para UNA tele (campos `tele`, `tele_modelo`, `tele_activada`, `tele_version`, `tele_visto` en la invitación; regla publicada 27/12; `Access.onTv`). En Invitaciones: «📺 También en la tele».
 
 ## Publicado el 27/12 (segunda versión, tarde)
 «¿Qué tema es?» en radios, música en pausa mientras suena una radio, dedicatorias, tiempo real para el administrador, app para Google TV (controles arriba, teclas del control, modo paisaje, efectos), controlar la tele desde el celular, canal de pruebas para el administrador.

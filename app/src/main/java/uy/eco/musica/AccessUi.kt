@@ -494,6 +494,11 @@ private fun InviteRow(inv: Invite, latest: Int?, main: Boolean, onShare: () -> U
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
+            if (inv.revoked == 0L && inv.tv.isNotBlank()) Text(
+                "📺 También en la tele (${inv.tvModel.ifBlank { "tele" }})",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (inv.revoked == 0L && inv.activated > 0) {
                 val outdated = latest != null && inv.version in 1 until latest
                 Text(
