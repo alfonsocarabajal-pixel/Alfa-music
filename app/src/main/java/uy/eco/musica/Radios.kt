@@ -48,6 +48,7 @@ data class Station(
     val frequency: String,  // "99.5", "690" o vacío si no se conoce
     val url: String,
     val logo: String?,
+    val country: String = "UY", // "UY" o "AR"
 ) {
     /** "FM 99.5", "AM 690" o solo "FM". */
     val dial: String get() = listOf(band, frequency).filter { it.isNotBlank() }.joinToString(" ")
@@ -67,9 +68,15 @@ object Stations {
     /** Llegó una lista nueva de radios desde Firebase: se recarga la próxima vez. */
     fun reset() { cache = null }
 
-    private fun load(context: Context): List<Station> =
-        Content.cachedStations(context)?.let { parse(it) }?.takeIf { it.isNotEmpty() }
-            ?: parse(context.applicationContext.assets.open("emisoras.json").bufferedReader().use { it.readText() })
+    private fun load(context: Context): List<Station> {
+        val bundled = parse(context.applicationContext.assets.open("emisoras.json").bufferedReader().use { it.readText() })
+        val remote = Content.cachedStations(context)?.let { parse(it) }?.takeIf { it.isNotEmpty() } ?: return bundled
+        // Si la lista de internet todavía no trae las argentinas, se suman las que vienen con la app.
+        return if (remote.any { it.country == "AR" }) remote else sort(remote + bundled.filter { it.country == "AR" })
+    }
+
+    private fun sort(list: List<Station>) =
+        list.sortedWith(compareBy({ it.country != "UY" }, { it.band }, { it.frequency.toDoubleOrNull() ?: Double.MAX_VALUE }, { it.name }))
 
     private fun parse(text: String): List<Station> = runCatching {
         val arr = JSONArray(text)
@@ -82,8 +89,9 @@ object Stations {
                 frequency = o.optString("frecuencia"),
                 url = o.getString("url"),
                 logo = o.optString("logo").ifBlank { null },
+                country = o.optString("pais", "UY").ifBlank { "UY" },
             )
-        }.sortedWith(compareBy({ it.band }, { it.frequency.toDoubleOrNull() ?: Double.MAX_VALUE }, { it.name }))
+        }.let { sort(it) }
     }.getOrDefault(emptyList())
 
     fun byMediaId(context: Context, mediaId: String): Station? =
@@ -114,15 +122,19 @@ val MediaItem.isStation: Boolean
 fun RadiosScreen(ui: PlayerUi) {
     val context = LocalContext.current
     val all = Stations.all(context)
-    var band by rememberSaveable { mutableStateOf("") } // "" = todas
-    val shown = if (band.isBlank()) all else all.filter { it.band == band }
+    var band by rememberSaveable { mutableStateOf("") } // "" = todas, "AM"/"FM" = Uruguay, "AR" = Argentina
+    val shown = when (band) {
+        "" -> all
+        "AR" -> all.filter { it.country == "AR" }
+        else -> all.filter { it.band == band && it.country == "UY" }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("" to "Todas", "AM" to "AM", "FM" to "FM").forEach { (value, label) ->
+            listOf("" to "Todas", "AM" to "AM", "FM" to "FM", "AR" to "AR").forEach { (value, label) ->
                 FilterChip(selected = band == value, onClick = { band = value }, label = { Text(label) })
             }
         }

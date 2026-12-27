@@ -3,7 +3,7 @@ package uy.eco.musica
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -682,6 +682,7 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
     var dragKey by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val shown = if (dragKey != null) items else ui.queue
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val canDrag = !ui.stationsMode && shown.size > 1
 
     fun onDrag(dy: Float) {
@@ -766,10 +767,37 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
         itemsIndexed(shown, key = { _, e -> e.index }) { pos, entry ->
             val dragging = dragKey == entry.index
             Column(
-                if (dragging) Modifier
+                (if (dragging) Modifier
                     .zIndex(1f)
-                    .graphicsLayer { translationY = dragOffset; shadowElevation = 12f }
-                else Modifier.animateItem()
+                    .graphicsLayer { translationY = dragOffset; shadowElevation = 12f; scaleX = 1.02f; scaleY = 1.02f }
+                else Modifier.animateItem())
+                    // Dejar el tema apretado lo agarra; después se arrastra hacia arriba o abajo.
+                    .then(if (canDrag) Modifier.pointerInput(entry.index) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                items = ui.queue
+                                dragOffset = 0f
+                                dragKey = entry.index
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                onDrag(amount.y)
+                            },
+                            onDragEnd = {
+                                val to = items.indexOfFirst { it.index == entry.index }
+                                // Por si la cola cambió mientras se arrastraba (pasó de tema, etc.).
+                                val from = ui.queue.indexOfFirst { it.index == entry.index }
+                                dragKey = null
+                                dragOffset = 0f
+                                if (from >= 0 && to >= 0 && from != to) ui.move(from, to.coerceAtMost(ui.queue.size - 1))
+                            },
+                            onDragCancel = {
+                                dragKey = null
+                                dragOffset = 0f
+                            },
+                        )
+                    } else Modifier)
             ) {
                 if (pos == firstRadio && dragKey == null) {
                     Text(
@@ -804,43 +832,6 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
                             Icon(Icons.Default.Close, contentDescription = "Quitar")
                         }
                     }
-                    if (canDrag) {
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .pointerInput(entry.index) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            items = ui.queue
-                                            dragOffset = 0f
-                                            dragKey = entry.index
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            onDrag(amount.y)
-                                        },
-                                        onDragEnd = {
-                                            val to = items.indexOfFirst { it.index == entry.index }
-                                            // Por si la cola cambió mientras se arrastraba (pasó de tema, etc.).
-                                            val from = ui.queue.indexOfFirst { it.index == entry.index }
-                                            dragKey = null
-                                            dragOffset = 0f
-                                            if (from >= 0 && to >= 0 && from != to) ui.move(from, to.coerceAtMost(ui.queue.size - 1))
-                                        },
-                                        onDragCancel = {
-                                            dragKey = null
-                                            dragOffset = 0f
-                                        },
-                                    )
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Default.DragHandle,
-                                contentDescription = "Arrastrar para mover",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
             }

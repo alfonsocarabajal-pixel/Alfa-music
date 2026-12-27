@@ -68,7 +68,7 @@ object Widget {
             ?.let { id -> all.firstOrNull { it.id == id } }
             ?.let { return it to false }
         val fm = SUGGESTED_FM.mapNotNull { id -> all.firstOrNull { it.id == id } }
-            .ifEmpty { all.filter { it.band == "FM" } }
+            .ifEmpty { all.filter { it.band == "FM" && it.country == "UY" } }
             .ifEmpty { all }
         if (fm.isEmpty()) return null
         return fm[(LocalDate.now().toEpochDay() % fm.size).toInt()] to true

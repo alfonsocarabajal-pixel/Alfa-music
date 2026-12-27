@@ -1,5 +1,7 @@
 package uy.eco.musica
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.graphics.Bitmap
@@ -49,17 +51,41 @@ import kotlinx.coroutines.withContext
 
 /** Cómo se ve la app (se elige en Preferencias, la ruedita al lado de las pestañas). */
 enum class ThemeMode(val title: String, val description: String) {
-    NORMAL("Normal", "Clarito, en el color que elijas, y se tiñe con lo que suena"),
+    NORMAL("Normal", "Clarito, en el color que elijas"),
     OSCURO("Oscuro", "Tonos de negro y letras blancas"),
     CLARO("Claro", "Gris muy suave, sin blanco puro"),
 }
 
 /** Los colores para elegir en el modo Normal (fondo bien clarito + color principal). */
-enum class Palette(val title: String, val bg: Color, val container: Color, val high: Color, val primary: Color) {
+enum class Palette(
+    val title: String, val bg: Color, val container: Color, val high: Color, val primary: Color,
+    /** Colores del degradé de la cabecera (vacío = un solo color). */
+    val glow: List<Color> = emptyList(),
+    /** El degradé se mueve despacito. */
+    val animated: Boolean = false,
+) {
     VIOLETA("Violeta", Color(0xFFEEE7FA), Color(0xFFDFD3F5), Color(0xFFD3C4F0), Color(0xFF5B3FD1)),
     CELESTE("Celeste", Color(0xFFE6F0FA), Color(0xFFD2E4F5), Color(0xFFC4DAF1), Color(0xFF1F6FB2)),
     MENTA("Menta", Color(0xFFE4F3EB), Color(0xFFCDE9DA), Color(0xFFBFE2CF), Color(0xFF1E7A55)),
     DURAZNO("Durazno", Color(0xFFFBEAE0), Color(0xFFF5D6C5), Color(0xFFF0C9B4), Color(0xFFB5502B)),
+    ATARDECER(
+        "Atardecer", Color(0xFFFCEBE8), Color(0xFFF7D7DA), Color(0xFFF1C6D0), Color(0xFFC2416B),
+        glow = listOf(Color(0xFFFFCFAE), Color(0xFFF9B3C9), Color(0xFFD8C1F2)),
+    ),
+    OCEANO(
+        "Océano", Color(0xFFE4F2F6), Color(0xFFCFE7EE), Color(0xFFBFDFE9), Color(0xFF0E7490),
+        glow = listOf(Color(0xFF9EDCF2), Color(0xFFB9EDE6), Color(0xFFD6F3EE)),
+    ),
+    AURORA(
+        "Aurora", Color(0xFFE8F2F1), Color(0xFFD4E9E8), Color(0xFFC6E0E3), Color(0xFF3B6FB0),
+        glow = listOf(Color(0xFFADEFD5), Color(0xFFB3D6F7), Color(0xFFD9C2F5)),
+        animated = true,
+    ),
+    ARCOIRIS(
+        "Arcoíris", Color(0xFFF1ECF7), Color(0xFFE3DAF1), Color(0xFFD8CCEC), Color(0xFF6D4BD6),
+        glow = listOf(Color(0xFFFFC8C8), Color(0xFFFFE3B0), Color(0xFFC9F0C4), Color(0xFFBFDDFB), Color(0xFFDCC6F7)),
+        animated = true,
+    ),
 }
 
 /** Estado visual compartido: el modo elegido y el color de la carátula que suena. */
@@ -236,20 +262,56 @@ fun EcoTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = ecoType, content = content)
 }
 
-/** El fondo de la app: en modo Normal, un brillo arriba con el color elegido. */
+/**
+ * El fondo de la app: en modo Normal, un brillo arriba con el color elegido. Algunos colores
+ * traen un degradé de varios tonos, y otros además se mueven despacito.
+ */
 @Composable
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val bg = MaterialTheme.colorScheme.background
+    val p = Look.palette
+    val normal = Look.mode == ThemeMode.NORMAL
     val glow by animateColorAsState(
         // La cabecera lleva siempre el color elegido (no cambia con la carátula que suena).
-        if (Look.mode == ThemeMode.NORMAL) Look.palette.let { p -> lerp(p.high, p.primary, 0.18f) }
-        else Color.Transparent,
+        if (normal && p.glow.isEmpty()) lerp(p.high, p.primary, 0.18f) else Color.Transparent,
         tween(900), label = "brillo",
     )
+    // Se lee solo al dibujar: así el movimiento no vuelve a armar la pantalla en cada cuadro.
+    val shift: androidx.compose.runtime.State<Float>? = if (normal && p.animated) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "degradé")
+        t.animateFloat(
+            0f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(
+                tween(9000, easing = androidx.compose.animation.core.LinearEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "degradé",
+        )
+    } else null
     Box(
         Modifier
             .fillMaxSize()
             .background(bg)
+            .then(
+                if (normal && p.glow.isNotEmpty()) Modifier.drawBehind {
+                    val h = size.height * 0.5f
+                    // El degradé recorre la cabecera en diagonal; si es animado, se desliza de lado a lado.
+                    val dx = size.width * ((shift?.value ?: 0.5f) - 0.5f)
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            p.glow,
+                            start = androidx.compose.ui.geometry.Offset(dx - size.width * 0.3f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(dx + size.width * 1.3f, h),
+                        ),
+                        size = androidx.compose.ui.geometry.Size(size.width, h),
+                    )
+                    // Se funde con el fondo hacia abajo.
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to bg, startY = h * 0.15f, endY = h),
+                        size = androidx.compose.ui.geometry.Size(size.width, h),
+                    )
+                } else Modifier
+            )
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to glow, 0.45f to Color.Transparent)),
         content = content,
     )
@@ -280,6 +342,7 @@ fun BlurredArt(url: String?, modifier: Modifier = Modifier, dim: Float = 0.55f) 
 }
 
 /** Preferencias: por ahora, cómo se ve la app. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PreferencesDialog(onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -304,9 +367,10 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                         }
                     }
                     // En Normal se elige el color.
-                    if (m == ThemeMode.NORMAL && Look.mode == ThemeMode.NORMAL) Row(
+                    if (m == ThemeMode.NORMAL && Look.mode == ThemeMode.NORMAL) androidx.compose.foundation.layout.FlowRow(
                         Modifier.padding(start = 48.dp, bottom = 6.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                     ) {
                         Palette.entries.forEach { p ->
                             val chosen = Look.palette == p
@@ -314,7 +378,10 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                                 Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(p.bg)
+                                    .then(
+                                        if (p.glow.isEmpty()) Modifier.background(p.bg)
+                                        else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(p.glow))
+                                    )
                                     .border(if (chosen) 3.dp else 1.dp, if (chosen) p.primary else p.high, CircleShape)
                                     .clickable { Look.savePalette(context, p) }
                                     .semantics { contentDescription = p.title },
@@ -324,6 +391,16 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                             }
                         }
                     }
+                    if (m == ThemeMode.NORMAL && Look.mode == ThemeMode.NORMAL) Text(
+                        Look.palette.title + when {
+                            Look.palette.animated -> " · degradé que se mueve"
+                            Look.palette.glow.isNotEmpty() -> " · degradé"
+                            else -> ""
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 48.dp, bottom = 4.dp),
+                    )
                 }
             }
         },

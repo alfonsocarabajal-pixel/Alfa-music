@@ -230,5 +230,95 @@
   "frecuencia": "92.9",
   "url": "https://stream-151.zeno.fm/ndwvn44vebruv?zs=gsCKxmQESE6hL5yVzBYFAA",
   "logo": "https://laclave92.000webhostapp.com/reproductorluna/playershoutcastv2/favicon.png"
+ },
+ {
+  "id": "metro",
+  "nombre": "Metro Power Hits",
+  "banda": "FM",
+  "frecuencia": "95.1",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/METRO.mp3",
+  "logo": "https://cdn-profiles.tunein.com/s25987/images/logog.jpg",
+  "pais": "AR"
+ },
+ {
+  "id": "aspen",
+  "nombre": "Aspen",
+  "banda": "FM",
+  "frecuencia": "102.3",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/ASPEN.mp3",
+  "logo": "https://www.google.com/s2/favicons?domain=fmaspen.com&sz=256",
+  "pais": "AR"
+ },
+ {
+  "id": "latina-ar",
+  "nombre": "Radio Latina",
+  "banda": "FM",
+  "frecuencia": "101.1",
+  "url": "https://stream-gtlc.telecentro.net.ar/hls/radiolatinahls/main.m3u8",
+  "logo": "https://www.google.com/s2/favicons?domain=latina101.com.ar&sz=256",
+  "pais": "AR"
+ },
+ {
+  "id": "la100",
+  "nombre": "La 100",
+  "banda": "FM",
+  "frecuencia": "99.9",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/FM999_56AAC.aac",
+  "logo": "https://cdn-profiles.tunein.com/s6984/images/logod.jpg",
+  "pais": "AR"
+ },
+ {
+  "id": "disney-ar",
+  "nombre": "Radio Disney",
+  "banda": "FM",
+  "frecuencia": "94.3",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/DISNEY_ARG_BAAAC.aac",
+  "logo": "https://ar.radiodisney.com/_next/image?url=%2F_next%2Fstatic%2Fmedia%2FLogoPlayer.94eccc39.jpg&w=320&q=75",
+  "pais": "AR"
+ },
+ {
+  "id": "rockandpop",
+  "nombre": "Rock & Pop",
+  "banda": "FM",
+  "frecuencia": "95.9",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/ROCKANDPOPAAC.aac",
+  "logo": "https://fmrockandpop.com/pwa/ios_192x192.png",
+  "pais": "AR"
+ },
+ {
+  "id": "pop-ar",
+  "nombre": "Pop Radio",
+  "banda": "FM",
+  "frecuencia": "101.5",
+  "url": "https://popradio.stweb.tv/popradio/live/playlist.m3u8",
+  "logo": "https://www.google.com/s2/favicons?domain=popradio.com.ar&sz=256",
+  "pais": "AR"
+ },
+ {
+  "id": "mega-ar",
+  "nombre": "Mega",
+  "banda": "FM",
+  "frecuencia": "98.3",
+  "url": "https://mega983.stweb.tv/mega983/live/playlist.m3u8",
+  "logo": "https://www.google.com/s2/favicons?domain=mega983.com&sz=256",
+  "pais": "AR"
+ },
+ {
+  "id": "urbana",
+  "nombre": "Urbana Play",
+  "banda": "FM",
+  "frecuencia": "104.3",
+  "url": "https://live-ar1.cdnrad.com/hls/radio-285/live.m3u8",
+  "logo": "https://www.google.com/s2/favicons?domain=urbanaplayfm.com&sz=256",
+  "pais": "AR"
+ },
+ {
+  "id": "blue",
+  "nombre": "Blue",
+  "banda": "FM",
+  "frecuencia": "100.7",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/BLUE_FM_100_7AAC.aac",
+  "logo": "https://www.google.com/s2/favicons?domain=bluefm.com.ar&sz=256",
+  "pais": "AR"
  }
 ]
