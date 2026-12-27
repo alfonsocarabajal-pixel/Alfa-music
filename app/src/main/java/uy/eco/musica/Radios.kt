@@ -53,7 +53,7 @@ data class Station(
     val dial: String get() = listOf(band, frequency).filter { it.isNotBlank() }.joinToString(" ")
 }
 
-private const val STATION_PREFIX = "emisora:"
+internal const val STATION_PREFIX = "emisora:"
 private const val EXTRA_STATION = "eco_emisora"
 
 /** Las emisoras precargadas (app/src/main/assets/emisoras.json). */
