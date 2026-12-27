@@ -138,6 +138,16 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
+    var tvScreen by remember { mutableStateOf(false) }
+    // Busca teles con Alfa Music en el wifi mientras la app está abierta.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        TvRemote.startDiscovery(context)
+        onDispose { TvRemote.stopDiscovery(context) }
+    }
+    val tvMessage = TvRemote.message.value
+    LaunchedEffect(tvMessage) {
+        tvMessage?.let { snackbar.showSnackbar(it); TvRemote.message.value = null }
+    }
     var dedicate by remember { mutableStateOf<Song?>(null) }
     var received by remember { mutableStateOf<List<Dedication>>(emptyList()) }
     // Dedicatorias nuevas: al abrir la app (o desde su notificación) se muestran.
@@ -354,6 +364,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         ) { tabContent() }
                         else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) { tabContent() }
                     }
+                    TvButton(pause = { ui.controller?.pause() })
                     IconButton(onClick = { showPrefs = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")
                     }
@@ -364,7 +375,8 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
             }
         },
         bottomBar = {
-            if (ui.current != null) {
+            if (TvRemote.connected.value != null) TvMiniPlayer(onOpen = { tvScreen = true })
+            else if (ui.current != null) {
                 MiniPlayer(ui, onOpen = { nowPlaying = true })
             }
         },
@@ -418,6 +430,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; tab = 0; showResults = false },
         onIdentify = { identify = true }, onDedicate = if (Cloud.enabled) ({ dedicate = it }) else null)
     if (Look.karaokeFull && ui.current?.karaokeQuery != null) KaraokeFullScreen(ui)
+    if (tvScreen) TvRemoteScreen(onClose = { tvScreen = false })
     } // AppBackground
 
     if (showPrefs) PreferencesDialog(onDismiss = { showPrefs = false })

@@ -54,6 +54,7 @@ class PlaybackService : MediaSessionService() {
 
     private val played = mutableSetOf<String>()
     private var presenceJob: kotlinx.coroutines.Job? = null
+    private var remote: RemoteServer? = null
 
     /** Tiempo real: avisa que la app está en uso (no qué suena). */
     private fun sendPresence() {
@@ -111,6 +112,11 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         Access(this) // fija el usuario de este teléfono (para el tiempo real), aunque la app no esté abierta
+        // En la tele: el celular la puede controlar por el wifi.
+        if (Presences.isTv(this)) remote = RemoteServer(this, player) { id, name ->
+            prefs.loadedId = id
+            prefs.loadedName = name
+        }.also { it.start() }
         restoreQueue()
         publishWidget()
     }
@@ -534,6 +540,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        remote?.stop()
         saveQueue()
         publishWidget(stopping = true)
         scope.cancel()

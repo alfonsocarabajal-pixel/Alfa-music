@@ -89,8 +89,13 @@ class PlayerUi(val prefs: Prefs) {
 
     /** Reproduce una playlist completa desde [start], opcionalmente en orden aleatorio. */
     fun playPlaylist(p: Playlist, start: Int = 0, shuffled: Boolean = false) {
-        val c = controller ?: return
         if (p.songs.isEmpty()) return
+        if (TvRemote.active) {
+            TvRemote.playSongs(p.songs, if (shuffled) p.songs.indices.random() else start.coerceIn(0, p.songs.size - 1), shuffled, p.id, p.name)
+            Recientes.playlist(prefs.appContext, p)
+            return
+        }
+        val c = controller ?: return
         val first = if (shuffled) p.songs.indices.random() else start.coerceIn(0, p.songs.size - 1)
         c.shuffleModeEnabled = false
         c.repeatMode = Player.REPEAT_MODE_OFF
@@ -194,6 +199,7 @@ class PlayerUi(val prefs: Prefs) {
 
     /** Toca una canción: suena ya y la radio arma el resto de la cola. */
     fun playNow(song: Song) {
+        if (TvRemote.active) { TvRemote.playSongs(listOf(song), 0); return } // conectado a la tele: suena allá
         controller?.run {
             repeatMode = Player.REPEAT_MODE_OFF
             setMediaItem(song.toMediaItem())
@@ -225,6 +231,7 @@ class PlayerUi(val prefs: Prefs) {
 
     /** "+": la agrega después de lo que ya agregaste vos, antes de las sugerencias de la radio. */
     fun enqueue(song: Song) {
+        if (TvRemote.active) { TvRemote.enqueue(song); return }
         val c = controller ?: return
         // Si suenan emisoras de radio, la canción reemplaza la lista de emisoras.
         if (c.mediaItemCount == 0 || stationsMode) {
@@ -253,8 +260,13 @@ class PlayerUi(val prefs: Prefs) {
      * ⏮ ⏭ pasan de una emisora a otra y al llegar al final vuelve a la primera.
      */
     fun playStations(stations: List<Station>, index: Int) {
-        val c = controller ?: return
         if (stations.isEmpty()) return
+        if (TvRemote.active) {
+            TvRemote.playStations(stations, index)
+            Recientes.radio(prefs.appContext, stations[index.coerceIn(0, stations.size - 1)])
+            return
+        }
+        val c = controller ?: return
         // Lo que sonaba en streaming queda guardado: la pestaña Música lo sigue mostrando.
         if (!stationsMode) {
             queueState.saveMusic(c, loadedId, loadedName)

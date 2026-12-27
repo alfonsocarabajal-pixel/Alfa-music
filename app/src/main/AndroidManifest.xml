@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Para volver a programar los avisos después de reiniciar el teléfono -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Para encontrar la tele en el wifi de la casa y manejarla desde el celular -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- También se instala en teles con Google TV / Android TV (se maneja con el control remoto) -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
