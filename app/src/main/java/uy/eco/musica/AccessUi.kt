@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material3.Checkbox
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -274,48 +275,15 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                 loadError != null && invites.isEmpty() -> CenterMessage(loadError.orEmpty())
                 invites.isEmpty() -> CenterMessage("Todavía no creaste invitaciones.\n\nTocá «Nueva» para crear el código de un amigo.")
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(invites, key = { it.code }) { inv ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(inv.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    inv.pretty,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    status(inv),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = when {
-                                        inv.revoked > 0 -> MaterialTheme.colorScheme.error
-                                        inv.activated > 0 -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                                if (inv.revoked == 0L && inv.activated > 0) {
-                                    val outdated = latest != null && inv.version in 1 until latest!!
-                                    Text(
-                                        usage(inv, latest),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (outdated || inv.version == 0) MaterialTheme.colorScheme.tertiary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            if (inv.revoked == 0L && inv.activated == 0L) {
-                                IconButton(onClick = { share(context, inv) }) {
-                                    Icon(Icons.Default.Share, contentDescription = "Compartir código")
-                                }
-                            }
-                            if (inv.revoked == 0L) {
-                                IconButton(onClick = { revoking = inv }) {
-                                    Icon(Icons.Default.Block, contentDescription = "Revocar")
-                                }
+                    // Una tarjeta por persona: el código más usado arriba y, debajo, los otros
+                    // (por ejemplo el del teléfono viejo), para darlos de baja.
+                    val groups = invites.groupBy { it.user.ifBlank { it.code } }.values.toList()
+                    items(groups, key = { it.first().code }) { group ->
+                        val inv = group.first()
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            InviteRow(inv, latest, main = true, onShare = { share(context, inv) }, onRevoke = { revoking = inv })
+                            group.drop(1).forEach { other ->
+                                InviteRow(other, latest, main = false, onShare = { share(context, other) }, onRevoke = { revoking = other })
                             }
                         }
                     }
@@ -329,6 +297,7 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
         var existing by remember { mutableStateOf<AppUser?>(null) }
         var people by remember { mutableStateOf<List<AppUser>>(emptyList()) }
         var busy by remember { mutableStateOf(false) }
+        var dropOld by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) {
             people = withContext(Dispatchers.IO) { runCatching { Cloud.users() }.getOrDefault(emptyList()) }
                 .filter { it.id != access.userId }
@@ -372,18 +341,44 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                             }
                         }
                     }
+                    val oldCodes = existing?.let { e -> invites.filter { it.user == e.id && it.revoked == 0L } }.orEmpty()
+                    if (oldCodes.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier.fillMaxWidth().clickable { dropOld = !dropOld },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = dropOld, onCheckedChange = { dropOld = it })
+                            Column {
+                                Text("Dar de baja " + if (oldCodes.size == 1) "su código anterior (${oldCodes[0].pretty})" else "sus ${oldCodes.size} códigos anteriores")
+                                Text(
+                                    "El teléfono viejo deja de funcionar; sus playlists siguen igual.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled = valid && !busy, onClick = {
                     busy = true
                     scope.launch {
+                        val old = existing?.let { e -> invites.filter { it.user == e.id && it.revoked == 0L } }.orEmpty()
                         val r = withContext(Dispatchers.IO) { runCatching { access.createInvite(name, existing) } }
+                        var dropped = emptySet<String>()
+                        if (r.isSuccess && dropOld && old.isNotEmpty()) {
+                            dropped = withContext(Dispatchers.IO) {
+                                old.filter { runCatching { access.revoke(it.code) }.isSuccess }.map { it.code }.toSet()
+                            }
+                            if (dropped.size < old.size) notify("No se pudo dar de baja algún código viejo. Revisá la conexión.")
+                        }
                         busy = false
                         r.onSuccess {
                             creating = false
                             created = it
-                            invites = listOf(it) + invites
+                            invites = listOf(it) + invites.filter { i -> i.code !in dropped }
                         }.onFailure { notify("No se pudo crear el código. Revisá la conexión.") }
                     }
                 }) { Text(if (busy) "Creando…" else "Crear código") }
@@ -426,17 +421,27 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
     }
 
     revoking?.let { inv ->
+        val hasOther = inv.user.isNotBlank() &&
+            invites.any { it.user == inv.user && it.code != inv.code && it.revoked == 0L }
         AlertDialog(
             onDismissRequest = { revoking = null },
-            title = { Text("¿Revocar el acceso de ${inv.name}?") },
-            text = { Text("La próxima vez que abra la app con internet, le va a pedir un código nuevo.") },
+            title = {
+                Text(if (hasOther) "¿Dar de baja el código ${inv.pretty}?" else "¿Revocar el acceso de ${inv.name}?")
+            },
+            text = {
+                Text(
+                    if (hasOther) "Ese teléfono (${inv.model.ifBlank { "sin activar" }}) deja de funcionar. " +
+                        "${inv.name} sigue con su otro código y conserva sus playlists."
+                    else "La próxima vez que abra la app con internet, le va a pedir un código nuevo."
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     revoking = null
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { runCatching { access.revoke(inv.code) } }.isSuccess
                         if (ok) {
-                            notify("Acceso revocado: ya no aparece en la lista")
+                            notify(if (hasOther) "Código dado de baja" else "Acceso revocado: ya no aparece en la lista")
                             refresh()
                         } else notify("No se pudo revocar. Revisá la conexión.")
                     }
@@ -444,6 +449,53 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
             },
             dismissButton = { TextButton(onClick = { revoking = null }) { Text("Cancelar") } },
         )
+    }
+}
+
+@Composable
+private fun InviteRow(inv: Invite, latest: Int?, main: Boolean, onShare: () -> Unit, onRevoke: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = if (main) 16.dp else 32.dp, end = 4.dp, top = if (main) 4.dp else 0.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            if (main) Text(inv.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (main) inv.pretty else "Otro código: ${inv.pretty}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (main) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                status(inv),
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
+                    inv.revoked > 0 -> MaterialTheme.colorScheme.error
+                    inv.activated > 0 && main -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (inv.revoked == 0L && inv.activated > 0) {
+                val outdated = latest != null && inv.version in 1 until latest
+                Text(
+                    usage(inv, latest),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (main && (outdated || inv.version == 0)) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (inv.revoked == 0L && inv.activated == 0L) {
+            IconButton(onClick = onShare) {
+                Icon(Icons.Default.Share, contentDescription = "Compartir código")
+            }
+        }
+        if (inv.revoked == 0L) {
+            if (main) IconButton(onClick = onRevoke) {
+                Icon(Icons.Default.Block, contentDescription = "Revocar")
+            } else TextButton(onClick = onRevoke) { Text("Dar de baja") }
+        }
     }
 }
 

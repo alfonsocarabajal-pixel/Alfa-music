@@ -27,6 +27,7 @@ data class Invite(
     val version: Int = 0,   // versión de la app que tiene instalada (0 = todavía no informó)
     val seen: Long = 0,     // última vez que abrió la app
     val karaoke: Boolean = false, // ¿ve la pestaña Karaoke?
+    val user: String = "",  // la persona (varios códigos pueden ser de la misma)
 ) {
     val pretty: String get() = code
 }
@@ -338,8 +339,9 @@ class Access(context: Context) {
         .filter { it.revoked == 0L }
         .map { issued ->
             val live = runCatching { getInvite(issued.code) }.getOrNull()
-            if (live == null) issued
-            else issued.copy(
+            val u = runCatching { userOf(issued.code) }.getOrNull().orEmpty()
+            if (live == null) issued.copy(user = u)
+            else issued.copy(user = u,
                 device = live.device, model = live.model, activated = live.activated,
                 group = live.group, version = live.version, seen = live.seen, karaoke = live.karaoke,
             )
@@ -386,7 +388,7 @@ class Access(context: Context) {
                     userWrite(u, n, true),
                     accountWrite(c, u),
                 )
-                return Invite(c, n, now, 0, "", "", 0, group)
+                return Invite(c, n, now, 0, "", "", 0, group, user = u)
             } catch (e: HttpError) {
                 if (e.code != 400 && e.code != 409) throw e // 409/400: el código ya existía, se prueba otro
             }
