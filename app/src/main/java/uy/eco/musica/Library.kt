@@ -116,7 +116,43 @@ class Prefs(context: Context) {
 class QueueState(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("cola", Context.MODE_PRIVATE)
 
-    class Saved(val songs: List<Pair<Song, Boolean>>, val index: Int, val positionMs: Long, val shuffle: Boolean)
+    class Saved(
+        val songs: List<Pair<Song, Boolean>>, val index: Int, val positionMs: Long, val shuffle: Boolean,
+        val playlistId: String = "", val playlistName: String = "",
+    )
+
+    /**
+     * Lo que se estaba escuchando en streaming justo antes de poner una radio: se guarda aparte
+     * para que la pestaña Música lo siga mostrando y se pueda volver a eso.
+     */
+    fun saveMusic(player: androidx.media3.common.Player, playlistId: String, playlistName: String) {
+        if (player.mediaItemCount == 0 || player.currentMediaItem?.isStation == true) return
+        val arr = JSONArray()
+        for (i in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(i)
+            arr.put(item.toSong().toJson().put("r", item.isRadio))
+        }
+        val o = JSONObject()
+            .put("canciones", arr)
+            .put("i", player.currentMediaItemIndex.coerceAtLeast(0))
+            .put("pos", player.currentPosition.coerceAtLeast(0))
+            .put("aleatorio", player.shuffleModeEnabled)
+            .put("pl_id", playlistId)
+            .put("pl_nombre", playlistName)
+        sp.edit().putString("musica", o.toString()).apply()
+    }
+
+    fun loadMusic(): Saved? = parse(sp.getString("musica", null))
+
+    fun saveMusic(m: Saved) {
+        val arr = JSONArray()
+        m.songs.forEach { (s, radio) -> arr.put(s.toJson().put("r", radio)) }
+        val o = JSONObject().put("canciones", arr).put("i", m.index).put("pos", m.positionMs)
+            .put("aleatorio", m.shuffle).put("pl_id", m.playlistId).put("pl_nombre", m.playlistName)
+        sp.edit().putString("musica", o.toString()).apply()
+    }
+
+    fun clearMusic() = sp.edit().remove("musica").apply()
 
     fun save(songs: List<Pair<Song, Boolean>>, index: Int, positionMs: Long, shuffle: Boolean) {
         val arr = JSONArray()
@@ -129,8 +165,10 @@ class QueueState(context: Context) {
         sp.edit().putString("estado", o.toString()).apply()
     }
 
-    fun load(): Saved? = runCatching {
-        val o = JSONObject(sp.getString("estado", null) ?: return null)
+    fun load(): Saved? = parse(sp.getString("estado", null))
+
+    private fun parse(text: String?): Saved? = runCatching {
+        val o = JSONObject(text ?: return null)
         val arr = o.getJSONArray("canciones")
         val songs = (0 until arr.length()).mapNotNull { i ->
             val j = arr.getJSONObject(i)
@@ -145,6 +183,8 @@ class QueueState(context: Context) {
             index = o.optInt("i").coerceIn(0, songs.size - 1),
             positionMs = o.optLong("pos").coerceAtLeast(0),
             shuffle = o.optBoolean("aleatorio"),
+            playlistId = o.optString("pl_id"),
+            playlistName = o.optString("pl_nombre"),
         )
     }.getOrNull()
 }

@@ -137,6 +137,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
+    var identify by remember { mutableStateOf(false) }
 
     // Al abrir la app con una cola guardada, se muestra directamente.
     LaunchedEffect(ui.queue.isNotEmpty()) {
@@ -372,7 +373,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         when (tabs[page].first) {
                             2 -> InvitesScreen(access, notify)
                             3 -> KaraokeScreen(ui)
-                            4 -> RadiosScreen(ui)
+                            4 -> RadiosScreen(ui, onIdentify = { identify = true })
                             1 -> {
                                 val id = openPlaylist
                                 if (id == null) PlaylistsList(
@@ -386,6 +387,10 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                             }
                             else -> when {
                                 showResults || loading -> SearchResults()
+                                // Con una radio sonando, Música sigue mostrando lo de streaming (en pausa).
+                                ui.stationsMode && ui.pausedMusic != null -> PausedMusicList(ui, onOpenPlaylist = { tab = 1; openPlaylist = it })
+                                ui.stationsMode -> RecentList(ui, recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() },
+                                    onOpenPlaylist = { tab = 1; openPlaylist = it })
                                 ui.queue.isNotEmpty() -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd,
                                     onOpenPlaylist = { tab = 1; openPlaylist = it })
                                 else -> RecentList(ui, recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() },
@@ -399,11 +404,13 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     }
 
     // Pantallas grandes, encima de todo.
-    if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; tab = 0; showResults = false })
+    if (nowPlaying) NowPlayingScreen(ui, onClose = { nowPlaying = false }, onQueue = { nowPlaying = false; tab = 0; showResults = false },
+        onIdentify = { identify = true })
     if (Look.karaokeFull && ui.current?.karaokeQuery != null) KaraokeFullScreen(ui)
     } // AppBackground
 
     if (showPrefs) PreferencesDialog(onDismiss = { showPrefs = false })
+    if (identify) IdentifyDialog(ui, onAdd = onAdd, onDismiss = { identify = false })
     if (showSave) {
         SaveQueueDialog(ui, lists, onDismiss = { showSave = false }, notify = notify)
     }

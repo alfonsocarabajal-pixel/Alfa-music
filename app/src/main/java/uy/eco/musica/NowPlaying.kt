@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,7 +66,7 @@ import kotlinx.coroutines.withContext
  * moverse dentro del tema y los controles grandes. Se cierra con «atrás», la flecha o deslizando hacia abajo.
  */
 @Composable
-fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit) {
+fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit, onIdentify: () -> Unit = {}) {
     val item = ui.current
     if (item == null) {
         LaunchedEffect(Unit) { onClose() }
@@ -169,6 +170,18 @@ fun NowPlayingScreen(ui: PlayerUi, onClose: () -> Unit, onQueue: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // En una radio: botón para saber qué tema suena y buscarlo en streaming.
+            if (station) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onIdentify,
+                    modifier = Modifier.padding(top = 12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("¿Qué tema es?", color = Color.White)
+                }
+            }
             Spacer(Modifier.height(16.dp))
             if (!station && duration > 0) {
                 Slider(

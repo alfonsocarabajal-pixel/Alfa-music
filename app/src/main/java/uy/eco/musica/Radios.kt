@@ -118,8 +118,24 @@ fun Station.toMediaItem(): MediaItem =
 val MediaItem.isStation: Boolean
     get() = mediaId.startsWith(STATION_PREFIX)
 
+internal const val EXTRA_ONAIR = "eco_al_aire"
+
+/** Lo que la emisora dice que está sonando («Artista - Tema»), si lo informa. */
+val MediaItem.onAir: String?
+    get() = mediaMetadata.extras?.getString(EXTRA_ONAIR)?.takeIf { it.isNotBlank() }
+
+/** Limpia el texto que manda la radio: saca avisos, nombres de la emisora y basura común. */
+internal fun cleanOnAir(raw: String?, station: String): String? {
+    val t = raw?.trim()?.trim('-', ' ', '|')?.replace(Regex("\\s+"), " ") ?: return null
+    if (t.length < 4) return null
+    val low = t.lowercase()
+    if (low == station.lowercase() || station.lowercase() in low && !t.contains(" - ")) return null
+    if (listOf("publicidad", "tanda", "comercial", "en vivo", "live", "unknown", "desconocido", "advert").any { low == it || low.startsWith("$it ") }) return null
+    return t
+}
+
 @Composable
-fun RadiosScreen(ui: PlayerUi) {
+fun RadiosScreen(ui: PlayerUi, onIdentify: () -> Unit = {}) {
     val context = LocalContext.current
     val all = Stations.all(context)
     var band by rememberSaveable { mutableStateOf("") } // "" = todas, "AM"/"FM" = Uruguay, "AR" = Argentina
@@ -138,6 +154,7 @@ fun RadiosScreen(ui: PlayerUi) {
                 FilterChip(selected = band == value, onClick = { band = value }, label = { Text(label) })
             }
         }
+        OnAirCard(ui, onIdentify)
         if (shown.isEmpty()) {
             Text(
                 "No hay emisoras cargadas",

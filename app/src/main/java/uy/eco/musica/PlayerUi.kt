@@ -16,6 +16,50 @@ data class QueueEntry(val index: Int, val item: MediaItem)
 
 /** Estado del reproductor visible para la interfaz. Refleja lo que hace el servicio. */
 class PlayerUi(val prefs: Prefs) {
+    private val queueState = QueueState(prefs.appContext)
+
+    /** La música de streaming que quedó en pausa al poner una radio (null = no hay). */
+    var pausedMusic by mutableStateOf(queueState.loadMusic())
+        private set
+
+    /** Se empezó a escuchar otra música: lo guardado de antes ya no sirve. */
+    private fun forgetPausedMusic() {
+        if (pausedMusic != null) { queueState.clearMusic(); pausedMusic = null }
+    }
+
+    /** Deja un tema esperando en la música en pausa (sigue la radio; suena al volver a la música). */
+    fun enqueueAfterRadio(song: Song) {
+        val m = pausedMusic
+        val updated = if (m == null) QueueState.Saved(listOf(song to false), 0, 0, false)
+        else {
+            val list = m.songs.toMutableList()
+            list.add((m.index + 1).coerceAtMost(list.size), song to false)
+            QueueState.Saved(list, m.index, m.positionMs, m.shuffle, "", "") // ya no es la playlist tal cual
+        }
+        queueState.saveMusic(updated)
+        pausedMusic = updated
+    }
+
+    /** Vuelve a lo que se estaba escuchando antes de la radio (desde [start], o donde había quedado). */
+    fun resumeMusic(start: Int? = null) {
+        val c = controller ?: return
+        val m = pausedMusic ?: return
+        val items = m.songs.map { (song, radio) -> song.toMediaItem(radio) }
+        if (items.isEmpty()) return
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        val i = (start ?: m.index).coerceIn(0, items.size - 1)
+        c.setMediaItems(items, i, if (start == null) m.positionMs else 0)
+        if (m.shuffle) c.shuffleModeEnabled = true
+        c.prepare()
+        c.play()
+        loadedId = m.playlistId
+        loadedName = m.playlistName
+        prefs.loadedId = loadedId
+        prefs.loadedName = loadedName
+        forgetPausedMusic()
+    }
+
     var controller by mutableStateOf<MediaController?>(null)
         private set
 
@@ -56,6 +100,7 @@ class PlayerUi(val prefs: Prefs) {
         c.play()
         markLoaded(p)
         Recientes.playlist(prefs.appContext, p)
+        forgetPausedMusic()
     }
 
     /**
@@ -157,6 +202,7 @@ class PlayerUi(val prefs: Prefs) {
         }
         prefs.lastSong = song
         markLoaded(null) // la cola nueva ya no es la playlist que estaba cargada
+        forgetPausedMusic()
     }
 
     /** Karaoke: suena solo esa versión (sin radio automática). */
@@ -209,6 +255,11 @@ class PlayerUi(val prefs: Prefs) {
     fun playStations(stations: List<Station>, index: Int) {
         val c = controller ?: return
         if (stations.isEmpty()) return
+        // Lo que sonaba en streaming queda guardado: la pestaña Música lo sigue mostrando.
+        if (!stationsMode) {
+            queueState.saveMusic(c, loadedId, loadedName)
+            pausedMusic = queueState.loadMusic()
+        }
         c.shuffleModeEnabled = false
         c.repeatMode = Player.REPEAT_MODE_ALL
         c.setMediaItems(stations.map { it.toMediaItem() }, index.coerceIn(0, stations.size - 1), 0)

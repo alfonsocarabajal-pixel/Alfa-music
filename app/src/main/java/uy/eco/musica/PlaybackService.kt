@@ -159,6 +159,7 @@ class PlaybackService : MediaSessionService() {
             Widget.RADIO -> {
                 val station = Widget.station(this)?.first ?: return
                 val all = Stations.all(this)
+                queueState.saveMusic(player, prefs.loadedId, prefs.loadedName)
                 player.shuffleModeEnabled = false
                 player.repeatMode = Player.REPEAT_MODE_ALL
                 player.setMediaItems(all.map { it.toMediaItem() }, all.indexOf(station).coerceAtLeast(0), 0)
@@ -352,6 +353,38 @@ class PlaybackService : MediaSessionService() {
             }
             lastCount = player.mediaItemCount
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveQueue()
+        }
+
+        // La radio dice qué tema suena (ICY en las transmisiones comunes, ID3 en las HLS):
+        // se pone como «artista» de la emisora, así se ve en la app, la notificación y el reloj.
+        override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+            val item = player.currentMediaItem ?: return
+            if (!item.isStation) return
+            var title: String? = null
+            var artist: String? = null
+            var icy: String? = null
+            for (i in 0 until metadata.length()) {
+                when (val e = metadata.get(i)) {
+                    is androidx.media3.extractor.metadata.icy.IcyInfo -> icy = e.title
+                    is androidx.media3.extractor.metadata.id3.TextInformationFrame -> when (e.id) {
+                        "TIT2" -> title = e.values.firstOrNull()
+                        "TPE1" -> artist = e.values.firstOrNull()
+                    }
+                }
+            }
+            val raw = icy ?: listOfNotNull(artist, title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { null }
+            val station = Stations.byMediaId(this@PlaybackService, item.mediaId) ?: return
+            val text = cleanOnAir(raw, station.name)
+            if (text == item.onAir) return
+            val extras = android.os.Bundle(item.mediaMetadata.extras ?: android.os.Bundle.EMPTY).apply { putString(EXTRA_ONAIR, text) }
+            val updated = item.buildUpon().setMediaMetadata(
+                item.mediaMetadata.buildUpon()
+                    .setArtist(text?.let { "🎵 $it" } ?: "${station.dial} · En vivo")
+                    .setExtras(extras)
+                    .build()
+            ).build()
+            // Mismo audio, solo cambian los datos: el reproductor no corta la transmisión.
+            player.replaceMediaItem(player.currentMediaItemIndex, updated)
         }
 
         override fun onPlayerError(error: PlaybackException) {
