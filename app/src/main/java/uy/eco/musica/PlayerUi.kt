@@ -8,6 +8,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import android.os.Bundle
 
 /** Un elemento de la cola: [index] es su posición real en el reproductor. */
 data class QueueEntry(val index: Int, val item: MediaItem)
@@ -228,4 +230,16 @@ class PlayerUi(val prefs: Prefs) {
     }
 
     fun remove(i: Int) = controller?.removeMediaItem(i)
+
+    /** Mueve un tema de la cola: [from] y [to] son posiciones tal como se ve la cola. */
+    fun move(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from == to) return
+        // Se muestra el nuevo orden enseguida; el servicio lo confirma al actualizar.
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
+        c.sendCustomCommand(
+            SessionCommand(CMD_MOVE, Bundle.EMPTY),
+            Bundle().apply { putInt(ARG_FROM, from); putInt(ARG_TO, to) },
+        )
+    }
 }

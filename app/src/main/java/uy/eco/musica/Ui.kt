@@ -1,5 +1,12 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AssistChip
@@ -634,8 +641,55 @@ private fun MiniPlayer(ui: PlayerUi, onOpen: () -> Unit) {
 
 @Composable
 private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Unit)?) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
+    val listState = rememberLazyListState()
+    // Copia local mientras se arrastra, para que la lista se acomode al instante.
+    var items by remember { mutableStateOf(ui.queue) }
+    var dragKey by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val shown = if (dragKey != null) items else ui.queue
+    val canDrag = !ui.stationsMode && shown.size > 1
+
+    fun onDrag(dy: Float) {
+        val key = dragKey ?: return
+        dragOffset += dy
+        val info = listState.layoutInfo.visibleItemsInfo
+        val cur = info.firstOrNull { it.key == key } ?: return
+        val center = cur.offset + dragOffset + cur.size / 2f
+        val target = info.firstOrNull {
+            it.key != key && it.key is Int && center.toInt() in it.offset until it.offset + it.size
+        } ?: return
+        val from = items.indexOfFirst { it.index == key }
+        val to = items.indexOfFirst { it.index == target.key }
+        if (from < 0 || to < 0) return
+        items = items.toMutableList().apply { add(to, removeAt(from)) }
+        dragOffset += cur.offset - target.offset
+    }
+
+    // Si se arrastra cerca del borde, la lista se desplaza sola.
+    LaunchedEffect(dragKey) {
+        while (dragKey != null) {
+            val info = listState.layoutInfo
+            val cur = info.visibleItemsInfo.firstOrNull { it.key == dragKey }
+            if (cur != null) {
+                val top = cur.offset + dragOffset
+                val bottom = top + cur.size
+                val edge = 80f
+                val step = when {
+                    top < info.viewportStartOffset + edge -> -18f
+                    bottom > info.viewportEndOffset - edge -> 18f
+                    else -> 0f
+                }
+                if (step != 0f) {
+                    val used = listState.scrollBy(step)
+                    if (used != 0f) onDrag(used)
+                }
+            }
+            delay(16)
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        item(key = "cabecera") {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -650,12 +704,12 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "${ui.queue.size} canciones" + if (ui.shuffle) " · Aleatorio" else "",
+                        "${shown.size} canciones" + if (ui.shuffle) " · Aleatorio" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (onSave != null && ui.queue.isNotEmpty() && !ui.stationsMode) {
+                if (onSave != null && shown.isNotEmpty() && !ui.stationsMode) {
                     IconButton(onClick = onSave) {
                         Icon(Icons.Default.Save, contentDescription = "Guardar como playlist")
                     }
@@ -672,43 +726,87 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
         }
         // Separador antes de la primera sugerencia de la radio, para que se vea
         // claramente qué es de la playlist y qué no.
-        val firstRadio = ui.queue.indexOfFirst { it.item.isRadio }
-        itemsIndexed(ui.queue) { pos, entry ->
-          Column {
-            if (pos == firstRadio) {
-                Text(
-                    if (ui.loadedName.isNotBlank()) "Sugerencias de la radio · no se guardan en «${ui.loadedName}»"
-                    else "Sugerencias de la radio",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                )
-            }
-            val i = entry.index
-            val item = entry.item
-            val radio = item.isRadio
-            SongRow(
-                thumb = item.mediaMetadata.artworkUri?.toString(),
-                title = item.mediaMetadata.title?.toString().orEmpty(),
-                subtitle = listOfNotNull(
-                    item.mediaMetadata.artist?.toString(),
-                    if (radio) "Sugerencia" else null,
-                ).joinToString(" · "),
-                highlighted = i == ui.index,
-                onClick = { ui.playAt(i) },
+        val firstRadio = shown.indexOfFirst { it.item.isRadio }
+        itemsIndexed(shown, key = { _, e -> e.index }) { pos, entry ->
+            val dragging = dragKey == entry.index
+            Column(
+                if (dragging) Modifier
+                    .zIndex(1f)
+                    .graphicsLayer { translationY = dragOffset; shadowElevation = 12f }
+                else Modifier.animateItem()
             ) {
-                if (onAdd != null && !item.isStation) {
-                    IconButton(onClick = { onAdd(item.toSong()) }) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Agregar a playlist")
-                    }
+                if (pos == firstRadio && dragKey == null) {
+                    Text(
+                        if (ui.loadedName.isNotBlank()) "Sugerencias de la radio · no se guardan en «${ui.loadedName}»"
+                        else "Sugerencias de la radio",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    )
                 }
-                if (i != ui.index) {
-                    IconButton(onClick = { ui.remove(i) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Quitar")
+                val i = entry.index
+                val item = entry.item
+                val radio = item.isRadio
+                SongRow(
+                    thumb = item.mediaMetadata.artworkUri?.toString(),
+                    title = item.mediaMetadata.title?.toString().orEmpty(),
+                    subtitle = listOfNotNull(
+                        item.mediaMetadata.artist?.toString(),
+                        if (radio) "Sugerencia" else null,
+                    ).joinToString(" · "),
+                    highlighted = i == ui.index || dragging,
+                    onClick = { ui.playAt(i) },
+                ) {
+                    if (onAdd != null && !item.isStation) {
+                        IconButton(onClick = { onAdd(item.toSong()) }) {
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Agregar a playlist")
+                        }
+                    }
+                    if (i != ui.index) {
+                        IconButton(onClick = { ui.remove(i) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Quitar")
+                        }
+                    }
+                    if (canDrag) {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .pointerInput(entry.index) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            items = ui.queue
+                                            dragOffset = 0f
+                                            dragKey = entry.index
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            onDrag(amount.y)
+                                        },
+                                        onDragEnd = {
+                                            val to = items.indexOfFirst { it.index == entry.index }
+                                            // Por si la cola cambió mientras se arrastraba (pasó de tema, etc.).
+                                            val from = ui.queue.indexOfFirst { it.index == entry.index }
+                                            dragKey = null
+                                            dragOffset = 0f
+                                            if (from >= 0 && to >= 0 && from != to) ui.move(from, to.coerceAtMost(ui.queue.size - 1))
+                                        },
+                                        onDragCancel = {
+                                            dragKey = null
+                                            dragOffset = 0f
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.DragHandle,
+                                contentDescription = "Arrastrar para mover",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-          }
         }
     }
 }

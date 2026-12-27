@@ -18,13 +18,14 @@ import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
-import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import android.os.Bundle
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+
+/** Comando del servicio: mover un tema en la cola (posiciones en el orden en que suenan). */
+internal const val CMD_MOVE = "uy.eco.musica.MOVE"
+internal const val ARG_FROM = "from"
+internal const val ARG_TO = "to"
 
 /**
  * Servicio que reproduce en segundo plano. Media3 se encarga de la notificación,
@@ -61,8 +67,9 @@ class PlaybackService : MediaSessionService() {
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
 
-        // "ytm://ID" se traduce a la URL real del audio justo antes de cargarlo (streaming puro).
-        val resolving = ResolvingDataSource.Factory(http) { spec -> resolve(spec) }
+        // "ytm://ID" se traduce a la URL real del audio justo antes de cargarlo (streaming puro),
+        // y se trae de a pedazos renovando el enlace si YouTube lo rechaza.
+        val resolving = YtDataSource.Factory(http)
 
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(resolving))
@@ -228,6 +235,29 @@ class PlaybackService : MediaSessionService() {
         saveQueue()
     }
 
+    /**
+     * Mueve un tema dentro de la cola tal como se ve (el orden en que va a sonar).
+     * Con aleatorio se cambia ese orden; sin aleatorio, la lista misma.
+     */
+    private fun moveInPlayOrder(from: Int, to: Int) {
+        val t = player.currentTimeline
+        if (t.isEmpty || from == to) return
+        val order = ArrayList<Int>(t.windowCount)
+        var i = t.getFirstWindowIndex(player.shuffleModeEnabled)
+        while (i != C.INDEX_UNSET && order.size < t.windowCount) {
+            order += i
+            i = t.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        if (from !in order.indices || to !in order.indices) return
+        if (!player.shuffleModeEnabled) {
+            player.moveMediaItem(order[from], order[to])
+            return
+        }
+        order.add(to, order.removeAt(from))
+        lastCount = player.mediaItemCount
+        player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+    }
+
     private fun saveQueue() {
         if (restoring) return
         val songs = List(player.mediaItemCount) {
@@ -242,25 +272,32 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    private fun resolve(spec: DataSpec): DataSpec {
-        if (spec.uri.scheme != SCHEME) return spec
-        val id = spec.uri.toString().removePrefix("$SCHEME://").takeIf { it.length == 11 }
-            ?: throw IOException("Canción inválida")
-        val resolved = try {
-            Repo.resolve(id)
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException(e)
-        }
-        return spec.buildUpon()
-            .setUri(resolved.url)
-            .setHttpRequestHeaders(spec.httpRequestHeaders + ("User-Agent" to resolved.userAgent))
-            .build()
-    }
-
     // Al pasar por la app, Android puede quitar la URI de cada canción: la reconstruimos.
     private val callback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailableSessionCommands(
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .add(SessionCommand(CMD_MOVE, Bundle.EMPTY))
+                    .build()
+            )
+            .build()
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == CMD_MOVE) {
+                moveInPlayOrder(args.getInt(ARG_FROM), args.getInt(ARG_TO))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -318,11 +355,15 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val id = player.currentMediaItem?.mediaId ?: return
-            val title = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
-            ErrorLog.report(
-                if (player.currentMediaItem?.isStation == true) "Reproducir radio" else "Reproducir",
-                "«$title» ($id) · ${error.errorCodeName} · ${ErrorLog.describe(error.cause ?: error)}",
+            val item = player.currentMediaItem ?: return
+            val id = item.mediaId
+            val title = item.mediaMetadata.title?.toString().orEmpty()
+            val station = item.isStation
+            val detail = ErrorLog.describe(error.cause ?: error)
+            val at = player.currentPosition.coerceAtLeast(0) / 1000
+            fun report(what: String) = ErrorLog.report(
+                if (station) "Reproducir radio" else "Reproducir",
+                "«$title» ($id) · ${error.errorCodeName} · a los ${at / 60}:${"%02d".format(at % 60)} · $what · $detail",
             )
             Repo.invalidate(id)
             // Sin internet no se saltea nada: se queda en pausa hasta que el usuario reintente.
@@ -332,26 +373,36 @@ class PlaybackService : MediaSessionService() {
                 retriedId = null
                 return
             }
-            if (player.currentMediaItem?.isStation == true) {
-                // Emisora en vivo: se reintenta una vez; si sigue sin responder, queda en pausa
-                // (con ⏮ ⏭ se pasa a otra emisora).
-                if (retriedId != id) {
-                    retriedId = id
-                    player.prepare()
-                    player.play()
-                }
+            // Video borrado o bloqueado en el país: reintentar no sirve, se pasa al siguiente.
+            val unavailable = !station && (
+                "ContentNotAvailable" in detail || "UNPLAYABLE" in detail || "not available" in detail)
+            if (unavailable) {
+                report("no disponible, salteada")
+                skip()
                 return
             }
             if (retriedId != id) {
-                // Primer fallo: suele ser un enlace vencido. Se pide uno nuevo y se reintenta.
+                // Primer fallo: se pide un enlace nuevo y se reintenta desde el mismo punto.
+                // No se anota: casi siempre se arregla solo. Una emisora se reintenta igual.
                 retriedId = id
                 player.prepare()
                 player.play()
-            } else if (player.hasNextMediaItem()) {
-                player.seekToNextMediaItem()
-                player.prepare()
-                player.play()
+                return
             }
+            if (station) {
+                // La emisora sigue sin responder: queda en pausa (con ⏮ ⏭ se pasa a otra).
+                report("sin respuesta")
+                return
+            }
+            report("falló dos veces, salteada")
+            skip()
+        }
+
+        private fun skip() {
+            if (!player.hasNextMediaItem()) return
+            player.seekToNextMediaItem()
+            player.prepare()
+            player.play()
         }
     }
 

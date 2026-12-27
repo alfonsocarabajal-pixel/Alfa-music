@@ -65,6 +65,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -113,6 +117,7 @@ dependencies {
     // Pruebas automáticas (corren en GitHub antes de publicar)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
 
 // El motor incluido en la app (el que se usa hasta que se descargue uno más nuevo).
