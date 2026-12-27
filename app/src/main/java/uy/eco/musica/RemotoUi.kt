@@ -1,5 +1,8 @@
 package uy.eco.musica
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -248,6 +251,39 @@ fun TvRemoteScreen(onClose: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp).width(1.dp))
+        }
+    }
+}
+
+/**
+ * En la tele: los controles de lo que suena, arriba de todo (al lado de las pestañas), para no
+ * tener que bajar toda la lista con el control. «Atrás» desde cualquier lado trae el foco acá.
+ */
+@Composable
+fun TvTopControls(ui: PlayerUi, playFocus: androidx.compose.ui.focus.FocusRequester, onFocusInside: (Boolean) -> Unit, onOpen: () -> Unit) {
+    val item = ui.current ?: return
+    Row(
+        Modifier.onFocusChanged { onFocusInside(it.hasFocus) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            item.mediaMetadata.title?.toString().orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 220.dp).tvFocus(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+        IconButton(onClick = { ui.previous() }, modifier = Modifier.tvFocus(CircleShape)) {
+            Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior")
+        }
+        IconButton(
+            onClick = { ui.toggle() },
+            modifier = Modifier.focusRequester(playFocus).tvFocus(CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+        ) { PlayPauseIcon(ui.isPlaying, MaterialTheme.colorScheme.onPrimary) }
+        IconButton(onClick = { ui.next() }, modifier = Modifier.tvFocus(CircleShape)) {
+            Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
         }
     }
 }

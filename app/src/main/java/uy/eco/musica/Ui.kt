@@ -139,6 +139,10 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var showPrefs by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
     var tvScreen by remember { mutableStateOf(false) }
+    // En la tele: «Atrás» lleva el foco a los controles de arriba (en vez de bajar toda la lista).
+    val isTv = remember { Presences.isTv(context) }
+    val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var topFocused by remember { mutableStateOf(false) }
     // Busca teles con Alfa Music en el wifi mientras la app está abierta.
     androidx.compose.runtime.DisposableEffect(Unit) {
         TvRemote.startDiscovery(context)
@@ -225,6 +229,9 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     }
 
     BackHandler(enabled = focused && suggestions.isNotEmpty()) { focusManager.clearFocus() }
+    BackHandler(enabled = isTv && ui.current != null && !topFocused && !nowPlaying) {
+        runCatching { playFocus.requestFocus() }
+    }
     BackHandler(enabled = tab == 0 && showResults) { showResults = false }
     BackHandler(enabled = tab == 1 && openPlaylist != null) { openPlaylist = null }
 
@@ -364,6 +371,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         ) { tabContent() }
                         else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) { tabContent() }
                     }
+                    if (isTv) TvTopControls(ui, playFocus, onFocusInside = { topFocused = it }, onOpen = { nowPlaying = true })
                     TvButton(pause = { ui.controller?.pause() })
                     IconButton(onClick = { showPrefs = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")
@@ -376,7 +384,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         },
         bottomBar = {
             if (TvRemote.connected.value != null) TvMiniPlayer(onOpen = { tvScreen = true })
-            else if (ui.current != null) {
+            else if (ui.current != null && !isTv) {
                 MiniPlayer(ui, onOpen = { nowPlaying = true })
             }
         },

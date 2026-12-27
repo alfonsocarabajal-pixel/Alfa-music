@@ -114,6 +114,27 @@ class MainActivity : ComponentActivity() {
 
     private val access by lazy { Access(applicationContext) }
 
+    /**
+     * Teclas del control remoto (tele) o del teclado: reproducir/pausa, siguiente y anterior.
+     * Canal + y canal − también pasan de tema (muchos controles de tele no tienen teclas de música).
+     */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (ui.current == null && !TvRemote.active) return super.onKeyDown(keyCode, event)
+        val tv = TvRemote.active
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_HEADSETHOOK ->
+                if (tv) TvRemote.action(if (TvRemote.state.value?.playing == true) "pausa" else "play") else ui.toggle()
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> if (tv) TvRemote.action("play") else ui.controller?.play()
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> if (tv) TvRemote.action("pausa") else ui.controller?.pause()
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT, android.view.KeyEvent.KEYCODE_CHANNEL_UP ->
+                if (tv) TvRemote.action("siguiente") else ui.next()
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS, android.view.KeyEvent.KEYCODE_CHANNEL_DOWN ->
+                if (tv) TvRemote.action("anterior") else ui.previous()
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(Especial.EXTRA_SHOW, false)) Especial.showNow.value = true

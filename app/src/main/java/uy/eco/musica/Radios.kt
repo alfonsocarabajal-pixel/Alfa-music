@@ -165,7 +165,8 @@ fun RadiosScreen(ui: PlayerUi, onIdentify: () -> Unit = {}) {
         }
         // Fichas en cuadrícula: el logo grande y el nombre abajo.
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+            // Teléfono: 3 por fila. Tele: más chicas, las que entren (si no, los logos quedan gigantes).
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (Presences.isTv(context)) 120.dp else 100.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
