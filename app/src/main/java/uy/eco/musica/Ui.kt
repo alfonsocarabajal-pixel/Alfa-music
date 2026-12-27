@@ -832,7 +832,6 @@ private fun QueueList(ui: PlayerUi, onSave: (() -> Unit)?, onAdd: ((Song) -> Uni
                             Icon(Icons.Default.Close, contentDescription = "Quitar")
                         }
                     }
-                    }
                 }
             }
         }
