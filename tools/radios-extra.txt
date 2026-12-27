@@ -1,9 +1,5 @@
-https://server1.stweb.tv/mega983/live/chunks.m3u8
-https://server1.stweb.tv/mega983/live/playlist.m3u8
-https://server1.stweb.tv/los40/live/playlist.m3u8
-https://los40.stweb.tv/los40/live/playlist.m3u8
-https://server1.stweb.tv/los40ar/live/playlist.m3u8
-http://frontend.radiohdvivo.com/los40/live
-https://frontend.radiohdvivo.com/los40/live?dist=los40-web-live_streaming_play
-https://vale.stweb.tv/vale/live/playlist.m3u8
-https://playerservices.streamtheworld.com/api/livestream-redirect/BLUE_FM_100_7AAC.aac
+https://mega983.stweb.tv/mega983/live/playlist.m3u8
+https://mega.stweb.tv/mega/live/playlist.m3u8
+https://mega983.stweb.tv/mega983/live/chunks.m3u8
+https://server2.stweb.tv/mega983/live/playlist.m3u8
+https://los40ar.stweb.tv/los40ar/live/playlist.m3u8
