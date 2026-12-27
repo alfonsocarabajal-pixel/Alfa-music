@@ -56,9 +56,18 @@ class PlaybackService : MediaSessionService() {
     private var presenceJob: kotlinx.coroutines.Job? = null
     private var remote: RemoteServer? = null
 
+    companion object {
+        /** La app está a la vista (ahí las dedicatorias se muestran en pantalla, no como notificación). */
+        @Volatile var appVisible = false
+    }
+
     /** Tiempo real: avisa que la app está en uso (no qué suena). */
     private fun sendPresence() {
-        scope.launch(Dispatchers.IO) { Presences.publish(this@PlaybackService) }
+        scope.launch(Dispatchers.IO) {
+            Presences.publish(this@PlaybackService)
+            // Mientras suena música, las dedicatorias nuevas llegan en menos de un minuto.
+            if (!appVisible) Dedications.checkThrottled(this@PlaybackService)
+        }
     }
     private var radioSeed: String? = null
     private var retriedId: String? = null
@@ -78,7 +87,7 @@ class PlaybackService : MediaSessionService() {
         // y se trae de a pedazos renovando el enlace si YouTube lo rechaza.
         val resolving = YtDataSource.Factory(http)
 
-        player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this, AudioTap.renderers(this)) // copia del audio para los efectos
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(resolving))
             .setAudioAttributes(
                 AudioAttributes.Builder()

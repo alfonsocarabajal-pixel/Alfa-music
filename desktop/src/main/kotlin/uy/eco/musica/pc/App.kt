@@ -1,5 +1,6 @@
 package uy.eco.musica.pc
 
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,9 +118,13 @@ fun App() {
     }
 
     AlfaTheme {
-        if (!activated) ActivationScreen(revoked) { revoked = null; activated = true }
-        else if (Look.retro) RetroScreen()
-        else MainScreen()
+        Box(Modifier.fillMaxSize()) {
+            if (!activated) ActivationScreen(revoked) { revoked = null; activated = true }
+            else if (Look.retro) RetroScreen()
+            else MainScreen()
+            // Efectos al ritmo de la música, encima de todo.
+            if (activated && Fx.open) PcEffects()
+        }
     }
 }
 
@@ -499,6 +504,9 @@ private fun PlayerBar(onOpen: () -> Unit) {
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 var vol by remember { mutableFloatStateOf(Player.volume) }
+                IconButton(onClick = { Fx.open = true }) {
+                    Icon(Icons.Default.AutoAwesome, "Efectos", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volumen", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Slider(vol, { vol = it; Player.volume = it }, Modifier.width(140.dp).padding(start = 8.dp))
             }

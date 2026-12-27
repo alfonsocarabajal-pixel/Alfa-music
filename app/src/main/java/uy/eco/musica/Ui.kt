@@ -145,12 +145,15 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var topFocused by remember { mutableStateOf(false) }
     // Modo paisaje (tele): arranca solo después de 1 minuto sin tocar el control mientras suena música.
     var landscape by remember { mutableStateOf(false) }
+    var effects by remember { mutableStateOf(false) }
     if (isTv) LaunchedEffect(Unit) {
         while (true) {
             delay(5_000)
-            if (!landscape && ui.isPlaying && Landscapes.enabled(context) && Landscapes.idleMs() > 60_000 &&
-                Landscapes.list(context).isNotEmpty()
-            ) landscape = true
+            if (landscape || effects || !ui.isPlaying || Landscapes.idleMs() < 60_000) continue
+            when (Landscapes.idleMode(context)) {
+                "paisajes" -> if (Landscapes.list(context).isNotEmpty()) landscape = true
+                "efectos" -> effects = true
+            }
         }
     }
     // Busca teles con Alfa Music en el wifi mientras la app está abierta.
@@ -382,7 +385,8 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) { tabContent() }
                     }
                     if (isTv) TvTopControls(ui, playFocus, onFocusInside = { topFocused = it }, onOpen = { nowPlaying = true },
-                        onLandscape = if (Landscapes.list(context).isNotEmpty()) ({ landscape = true }) else null)
+                        onLandscape = if (Landscapes.list(context).isNotEmpty()) ({ landscape = true }) else null,
+                        onEffects = { effects = true })
                     TvButton(pause = { ui.controller?.pause() })
                     IconButton(onClick = { showPrefs = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")
@@ -451,6 +455,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     if (Look.karaokeFull && ui.current?.karaokeQuery != null) KaraokeFullScreen(ui)
     if (tvScreen) TvRemoteScreen(onClose = { tvScreen = false })
     if (landscape) LandscapeScreen(ui, onExit = { landscape = false; Landscapes.touch() })
+    if (effects) EffectsScreen(ui, onExit = { effects = false; Landscapes.touch() })
     } // AppBackground
 
     if (showPrefs) PreferencesDialog(onDismiss = { showPrefs = false })

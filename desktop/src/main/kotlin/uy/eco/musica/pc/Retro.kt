@@ -248,7 +248,8 @@ private fun SevenSeg(text: String, height: Dp, color: Color) {
 private fun Spectrum(modifier: Modifier) {
     var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(40); frame++ } }
-    Canvas(modifier) {
+    // Tocar el visor abre los efectos a pantalla completa (como en los reproductores de antes).
+    Canvas(modifier.clickable { Fx.open = true }) {
         frame // redibuja
         val bands = Player.engine.bands
         val n = bands.size

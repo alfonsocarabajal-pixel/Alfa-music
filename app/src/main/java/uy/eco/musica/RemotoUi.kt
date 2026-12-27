@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.focusRequester
@@ -267,6 +268,7 @@ fun TvTopControls(
     onFocusInside: (Boolean) -> Unit,
     onOpen: () -> Unit,
     onLandscape: (() -> Unit)? = null,
+    onEffects: (() -> Unit)? = null,
 ) {
     val item = ui.current ?: return
     Row(
@@ -294,6 +296,9 @@ fun TvTopControls(
         }
         if (onLandscape != null) IconButton(onClick = onLandscape, modifier = Modifier.tvFocus(CircleShape)) {
             Icon(Icons.Default.Landscape, contentDescription = "Fotos de paisajes")
+        }
+        if (onEffects != null) IconButton(onClick = onEffects, modifier = Modifier.tvFocus(CircleShape)) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = "Efectos")
         }
     }
 }

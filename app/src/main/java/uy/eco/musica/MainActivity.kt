@@ -52,9 +52,18 @@ class MainActivity : ComponentActivity() {
         // Tiempo real: mientras la app está a la vista, avisa cada minuto que está en uso (solo lo ve el administrador).
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                while (true) {
-                    withContext(Dispatchers.IO) { Presences.publish(this@MainActivity) }
-                    delay(60_000)
+                PlaybackService.appVisible = true
+                try {
+                    while (true) {
+                        withContext(Dispatchers.IO) {
+                            Presences.publish(this@MainActivity)
+                            // Dedicatorias nuevas: se muestran en menos de un minuto.
+                            runCatching { Dedications.checkForeground(this@MainActivity) }
+                        }
+                        delay(60_000)
+                    }
+                } finally {
+                    PlaybackService.appVisible = false
                 }
             }
         }

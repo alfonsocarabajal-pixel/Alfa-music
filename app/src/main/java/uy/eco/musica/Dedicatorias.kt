@@ -156,6 +156,27 @@ object Dedications {
         add(c, "vistas", list.map { it.id }); add(c, "avisadas", list.map { it.id })
     }
 
+    /**
+     * Con la app a la vista: si hay nuevas, se muestran ahí mismo (sin notificación).
+     * Se llama cada minuto mientras la app está abierta.
+     */
+    fun checkForeground(c: Context) {
+        val fresh = unseen(c, forMe()).filter { it.id !in set(c, "avisadas") }
+        if (fresh.isEmpty()) return
+        add(c, "avisadas", fresh.map { it.id })
+        openRequest.value = true
+    }
+
+    @Volatile private var lastCheck = 0L
+
+    /** Revisa como mucho una vez por minuto (lo llaman el servicio mientras suena y la revisión de fondo). */
+    fun checkThrottled(c: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < 55_000) return
+        lastCheck = now
+        runCatching { checkAndNotify(c) }
+    }
+
     /** Revisa si hay dedicatorias nuevas y avisa con una notificación por cada una. */
     fun checkAndNotify(c: Context) {
         val fresh = forMe().filter { it.id !in set(c, "avisadas") && it.id !in set(c, "vistas") }

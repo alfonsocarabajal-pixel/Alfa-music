@@ -73,8 +73,9 @@ object Landscapes {
     fun idleMs() = System.currentTimeMillis() - lastTouch
 
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences("alfa", Context.MODE_PRIVATE)
-    fun enabled(c: Context) = sp(c).getBoolean("paisajes", true)
-    fun setEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("paisajes", v).apply()
+    /** Qué aparece en la tele después de 1 minuto sin tocar el control: "paisajes", "efectos" o "nada". */
+    fun idleMode(c: Context) = sp(c).getString("reposo", null) ?: if (sp(c).getBoolean("paisajes", true)) "paisajes" else "nada"
+    fun setIdleMode(c: Context, v: String) = sp(c).edit().putString("reposo", v).apply()
 
     @Volatile private var cache: List<Landscape>? = null
 

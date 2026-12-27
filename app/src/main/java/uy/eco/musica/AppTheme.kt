@@ -403,26 +403,23 @@ fun PreferencesDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.padding(start = 48.dp, bottom = 4.dp),
                     )
                 }
-                // En la tele: fotos de paisajes mientras suena música.
+                // En la tele: qué aparece después de 1 minuto sin tocar el control (mientras suena música).
                 if (Presences.isTv(context)) {
-                    var scenic by androidx.compose.runtime.remember { mutableStateOf(Landscapes.enabled(context)) }
-                    Text("Tele", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { scenic = !scenic; Landscapes.setEnabled(context, scenic) }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Fotos de paisajes", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "Mientras suena música, después de 1 minuto sin tocar el control aparecen fotos de paisajes. También con el botón 🏞 de arriba.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    var idle by androidx.compose.runtime.remember { mutableStateOf(Landscapes.idleMode(context)) }
+                    Text("Tele: sin tocar el control", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                    Text(
+                        "Mientras suena música, después de 1 minuto aparece… (también con los botones 🏞 y ✨ de arriba)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf("paisajes" to "Fotos de paisajes", "efectos" to "Efectos al ritmo de la música", "nada" to "Nada").forEach { (v, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { idle = v; Landscapes.setIdleMode(context, v) }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = idle == v, onClick = { idle = v; Landscapes.setIdleMode(context, v) })
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
                         }
-                        androidx.compose.material3.Switch(checked = scenic, onCheckedChange = { scenic = it; Landscapes.setEnabled(context, it) })
                     }
                 }
                 // Solo el administrador: recibir también los instaladores de prueba (celular y tele).

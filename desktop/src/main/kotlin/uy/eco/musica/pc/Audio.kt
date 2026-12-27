@@ -86,6 +86,8 @@ class AudioEngine {
 
             val fmt = AudioFormat(RATE.toFloat(), 16, 2, true, false)
             val l = AudioSystem.getSourceDataLine(fmt)
+            // Lo que demora el audio en salir (el colchón de ¼ s), para que los efectos queden al ritmo.
+            Sound.latencyMs = 250
             line = l
             l.open(fmt, RATE / 4 * 4) // ¼ s de colchón
             l.start()
@@ -123,7 +125,7 @@ class AudioEngine {
                         mono[monoN++] = (sb.get(sb.position() + i - 1) + sb.get(sb.position() + i)) / 65536f
                     }
                 }
-                if (monoN == mono.size) { spectrum(mono); monoN = 0 }
+                if (monoN == mono.size) { spectrum(mono); Sound.feed(mono); monoN = 0 }
                 if (frame.timestamp > 0) positionMs = frame.timestamp / 1000
                 l.write(bytes, 0, n * 2)
             }
