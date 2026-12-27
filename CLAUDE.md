@@ -15,6 +15,7 @@ El usuario pidió no generar versiones por cambios chicos: se suben a `main` con
 **Ojo:** la revisión diaria publica un motor nuevo cuando sale un extractor nuevo (eso no publica la app). Avisarle al usuario qué cambios pendientes hay.
 - Instalador de prueba prueba-141 (27/12), sin publicar: arrastrar temas en la cola (manija ≡; con aleatorio cambia el orden aleatorio vía comando `uy.eco.musica.MOVE` del servicio) y audio de a pedazos de 1 MB (`YtDataSource.kt`) que renueva el enlace si YouTube corta con 403 (era el 80 % de los errores). El registro de errores ya no anota el primer fallo reintentado; anota la posición («a los M:SS») y si se salteó. Videos no disponibles se saltean sin reintentar.
 - prueba-142 (27/12) suma: Invitaciones agrupadas por persona (campo `user` de la cuenta), otros códigos debajo con «Dar de baja»; al crear código para alguien existente, casilla (marcada) que da de baja los anteriores. Leer invitaciones/personas: rama `leer-personas` → `datos-personas` (cifrado).
+- prueba-143 (27/12) suma: la app ya no se tiñe con el color de la carátula (colores fijos del modo/paleta elegidos).
 
 ## Publicado el 24/12 (versión grande)
 Motor que se actualiza solo, actualización silenciosa, contenido remoto, playlists por persona, widget (4 tamaños, fondos), estética (modos y colores, «Sonando ahora», pestaña Música, pestañas deslizables), karaoke para todos con sincronización automática, arbolito del 24/12 al 1/1.
