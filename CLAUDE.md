@@ -18,6 +18,9 @@ El usuario pidió no generar versiones por cambios chicos: se suben a `main` con
   - Música mientras suena una radio: se guarda la cola de streaming (`QueueState.saveMusic`, prefs `cola/musica`) y la pestaña muestra «Lo que estabas escuchando» con «Volver a la música».
   - Dedicatorias (`Dedicatorias.kt`): botón 🎁 en Sonando ahora → a quién + texto (≤140). Firebase `grupos/G/dedicatorias` (regla publicada 27/12). WorkManager cada 15 min avisa con notificación; al abrir la app se muestran las nuevas.
   - Arreglo: la carátula de Sonando ahora no cambiaba al pasar de tema.
+- prueba-152 (27/12) suma:
+  - Tiempo real SOLO para el administrador y SIN qué se escucha (el usuario lo pidió así; NO mostrar a los demás usuarios ni el tema): `Presencia.kt`, Firebase `presencia/{usuario}` (nombre, equipo, actualizado; regla publicada 27/12). Avisa cada minuto mientras la app está a la vista (MainActivity) o sonando (servicio). En Invitaciones: «🟢 Usando la app ahora» / «Usó la app hace N min».
+  - Google TV / Android TV: manifest (touchscreen/leanback no requeridos, LEANBACK_LAUNCHER, banner `tv_banner.xml`) y `Modifier.tvFocus()` (borde y agrandado del elemento elegido con el control). La tele usa un código propio: crear código para la persona existente DESMARCANDO «dar de baja el anterior».
 
 ## Publicado el 27/12
 Arrastrar temas en la cola (dejándolo apretado), audio de a pedazos contra los cortes 403 de YouTube, errores más claros, invitaciones agrupadas por persona, colores fijos (sin teñir con la carátula), estética nueva (portadas, barra flotante, animaciones, Seguir escuchando, radios en grilla), 4 colores con degradé y 10 radios argentinas (lista de radios publicada en Firebase con las AR).
