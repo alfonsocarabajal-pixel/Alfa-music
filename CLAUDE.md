@@ -13,7 +13,7 @@
 ## Cambios guardados sin publicar (salen con la próxima versión)
 El usuario pidió no generar versiones por cambios chicos: se suben a `main` con `[skip ci]` y se publican junto con el próximo cambio que sí genere versión.
 **Ojo:** la revisión diaria publica un motor nuevo cuando sale un extractor nuevo (eso no publica la app). Avisarle al usuario qué cambios pendientes hay.
-- (Nada pendiente.)
+- Sin publicar (sale con la próxima versión del celular): en Invitaciones, «Usó la app… (en la compu)» para el aviso de la PC (`presenceLine`).
 - Publicado 28/12: tele con tarjeta flotante de controles debajo de las pestañas (`TvNowBar` en RemotoUi.kt, reemplaza a TvTopControls). «Transmitir» a Chromecast (`Transmitir.kt`): Google Cast con el reproductor estándar (sin registro), botón de Google junto a 📺 (solo si hay Chromecast), el celular maneja la cola (`CastLink`) y sirve los temas por el wifi (`CastProxy` con `YtDataSource`, http://IP:puerto/a/ID); radios directo (HLS como application/x-mpegURL). Controles y pantalla reutilizan `TvRemote` (host "cast"). Tema de la app pasó a AppCompat y `MainActivity` a FragmentActivity (lo pide el selector de Chromecast).
 - Publicado 27/12 (tercera versión): el mismo código del celular sirve para UNA tele (campos `tele`, `tele_modelo`, `tele_activada`, `tele_version`, `tele_visto` en la invitación; regla publicada 27/12; `Access.onTv`). En Invitaciones: «📺 También en la tele». Enlace corto permanente a la última versión publicada: tinyurl.com/27qmf3pp.
 
@@ -51,7 +51,8 @@ Motor que se actualiza solo, actualización silenciosa, contenido remoto, playli
 - **Pendiente:** tras 1–2 semanas (≈ 7/1), correr la mudanza otra vez (`mudanza-listas`) y cerrar los grupos con el aviso «⚠️ TU APP ESTÁ VIEJA».
 - **App de PC (Windows)** en marcha: módulo `desktop` (Compose Desktop + FFmpeg/JavaCV + motor/karaoke JVM). Compila con `.github/workflows/pc.yml` al subir a la rama `pc-prueba` → prerelease `pc-prueba-N` con `AlfaMusic-PC.msi` (nunca «latest»). `compilar.yml` ignora `desktop/**`. Acceso: mismo código del celular (campo `pc` en la invitación; regla publicada 24/12) o clave ADMIN. Estilo del celular como principal + skin retro propia (Preferencias). La skin no debe copiar a Winamp (diseño y logo propios).
   - Actualización automática de la PC (`Actualizar.kt`, 28/12): al abrir y cada 6 h busca el `pc-prueba-N` más nuevo que `Config.BUILD`, lo baja a %TEMP%\AlfaMusic y ofrece «Actualizar» (script .cmd: msiexec /passive y vuelve a abrir). Instalación por usuario → sin permiso de administrador.
-  - Pendiente PC: achicar el instalador (155 MB), teclas multimedia globales, compartir playlists.
+  - pc-prueba-6 (28/12): arrastrar temas en la cola (clic y arrastrar; `Player.move`), agregar a playlist (botón en resultados, cola, playlist y barra de abajo), administrar playlists (compartir con «puede cambiarla», cambiar nombre, borrar, sacar temas, guardar copia, quitar de mi lista), dedicar y recibir dedicatorias (aviso de Windows por SystemTray), «usando la app» de la PC para el administrador (equipo "compu"), filtro de radios Todas/AM/FM/AR. Todo en `Extras.kt` + App.kt.
+  - Pendiente PC: «¿Qué tema es?» en radios, manejar la tele/Chromecast desde la PC, «Seguir escuchando», colores con degradé, teclas multimedia globales, achicar el instalador (156 MB).
 - Próximo proyecto: app de escritorio para Windows que reutilice el motor (módulos JVM `motor-api`/`motor`/`karaoke`), Firebase y el contenido remoto.
 - «Fechas especiales» (Especial.kt / EspecialUi.kt) ya está en la app. Es secreta: el repositorio es público, así que nunca escribir en commits, README ni acá de qué se trata, para quién es ni la fecha.
 - Regla de `errores` pegada en Firebase el 11/12 (la compilación la verifica).
