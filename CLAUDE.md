@@ -13,7 +13,8 @@
 ## Cambios guardados sin publicar (salen con la próxima versión)
 El usuario pidió no generar versiones por cambios chicos: se suben a `main` con `[skip ci]` y se publican junto con el próximo cambio que sí genere versión.
 **Ojo:** la revisión diaria publica un motor nuevo cuando sale un extractor nuevo (eso no publica la app). Avisarle al usuario qué cambios pendientes hay.
-- prueba (28/12), sin publicar: «Transmitir» a Chromecast (`Transmitir.kt`): Google Cast con el reproductor estándar (sin registro), botón de Google junto a 📺 (solo si hay Chromecast), el celular maneja la cola (`CastLink`) y sirve los temas por el wifi (`CastProxy` con `YtDataSource`, http://IP:puerto/a/ID); radios directo (HLS como application/x-mpegURL). Controles y pantalla reutilizan `TvRemote` (host "cast"). Tema de la app pasó a AppCompat y `MainActivity` a FragmentActivity (lo pide el selector de Chromecast).
+- (Nada pendiente.)
+- Publicado 28/12: tele con tarjeta flotante de controles debajo de las pestañas (`TvNowBar` en RemotoUi.kt, reemplaza a TvTopControls). «Transmitir» a Chromecast (`Transmitir.kt`): Google Cast con el reproductor estándar (sin registro), botón de Google junto a 📺 (solo si hay Chromecast), el celular maneja la cola (`CastLink`) y sirve los temas por el wifi (`CastProxy` con `YtDataSource`, http://IP:puerto/a/ID); radios directo (HLS como application/x-mpegURL). Controles y pantalla reutilizan `TvRemote` (host "cast"). Tema de la app pasó a AppCompat y `MainActivity` a FragmentActivity (lo pide el selector de Chromecast).
 - Publicado 27/12 (tercera versión): el mismo código del celular sirve para UNA tele (campos `tele`, `tele_modelo`, `tele_activada`, `tele_version`, `tele_visto` en la invitación; regla publicada 27/12; `Access.onTv`). En Invitaciones: «📺 También en la tele». Enlace corto permanente a la última versión publicada: tinyurl.com/27qmf3pp.
 
 ## Publicado el 27/12 (segunda versión, tarde)

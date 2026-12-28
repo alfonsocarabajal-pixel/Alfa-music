@@ -384,15 +384,16 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         ) { tabContent() }
                         else TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) { tabContent() }
                     }
-                    if (isTv) TvTopControls(ui, playFocus, onFocusInside = { topFocused = it }, onOpen = { nowPlaying = true },
-                        onLandscape = if (Landscapes.list(context).isNotEmpty()) ({ landscape = true }) else null,
-                        onEffects = { effects = true })
                     TvButton(pause = { ui.controller?.pause() })
                     if (!isTv) CastButton()
                     IconButton(onClick = { showPrefs = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")
                     }
                 }
+                // En la tele: tarjeta flotante con lo que suena, debajo de las pestañas.
+                if (isTv) TvNowBar(ui, playFocus, onFocusInside = { topFocused = it }, onOpen = { nowPlaying = true },
+                    onLandscape = if (Landscapes.list(context).isNotEmpty()) ({ landscape = true }) else null,
+                    onEffects = { effects = true })
                 UpdateBanner()
                 GreetingBanner(access.displayName)
               }

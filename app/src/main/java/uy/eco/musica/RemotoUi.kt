@@ -258,11 +258,12 @@ fun TvRemoteScreen(onClose: () -> Unit) {
 }
 
 /**
- * En la tele: los controles de lo que suena, arriba de todo (al lado de las pestañas), para no
- * tener que bajar toda la lista con el control. «Atrás» desde cualquier lado trae el foco acá.
+ * En la tele: tarjeta flotante debajo de las pestañas con lo que suena y sus controles
+ * (carátula, tema, ⏮ ⏯ ⏭, paisajes y efectos, y una línea de progreso).
+ * «Atrás» desde cualquier lado trae el foco al ⏯.
  */
 @Composable
-fun TvTopControls(
+fun TvNowBar(
     ui: PlayerUi,
     playFocus: androidx.compose.ui.focus.FocusRequester,
     onFocusInside: (Boolean) -> Unit,
@@ -271,34 +272,78 @@ fun TvTopControls(
     onEffects: (() -> Unit)? = null,
 ) {
     val item = ui.current ?: return
-    Row(
-        Modifier.onFocusChanged { onFocusInside(it.hasFocus) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            item.mediaMetadata.title?.toString().orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 220.dp).tvFocus(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = 6.dp),
-        )
-        IconButton(onClick = { ui.previous() }, modifier = Modifier.tvFocus(CircleShape)) {
-            Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior")
+    var progress by remember { mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(ui.controller, item.mediaId) {
+        while (true) {
+            ui.controller?.let { c ->
+                val d = c.duration
+                progress = if (d > 0) (c.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
+            }
+            kotlinx.coroutines.delay(1000)
         }
-        IconButton(
-            onClick = { ui.toggle() },
-            modifier = Modifier.focusRequester(playFocus).tvFocus(CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-        ) { PlayPauseIcon(ui.isPlaying, MaterialTheme.colorScheme.onPrimary) }
-        IconButton(onClick = { ui.next() }, modifier = Modifier.tvFocus(CircleShape)) {
-            Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
-        }
-        if (onLandscape != null) IconButton(onClick = onLandscape, modifier = Modifier.tvFocus(CircleShape)) {
-            Icon(Icons.Default.Landscape, contentDescription = "Fotos de paisajes")
-        }
-        if (onEffects != null) IconButton(onClick = onEffects, modifier = Modifier.tvFocus(CircleShape)) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = "Efectos")
+    }
+    val m = item.mediaMetadata
+    Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 14.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth().onFocusChanged { onFocusInside(it.hasFocus) },
+        ) {
+            Column {
+                Row(
+                    Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Carátula + tema: al tocarlo se abre «Sonando ahora».
+                    Row(
+                        Modifier.weight(1f).tvFocus(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+                            .clickable(onClick = onOpen).padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Thumb(remember(item.mediaId) { item.toSong().thumb ?: m.artworkUri?.toString() }, 52.dp)
+                            Box(Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.35f)))
+                            EqBars(ui.isPlaying, Color.White, Modifier.size(width = 15.dp, height = 18.dp))
+                        }
+                        Column(Modifier.padding(start = 14.dp)) {
+                            Text(m.title?.toString().orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(m.artist?.toString().orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    IconButton(onClick = { ui.previous() }, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", modifier = Modifier.size(30.dp))
+                    }
+                    IconButton(
+                        onClick = { ui.toggle() },
+                        modifier = Modifier.padding(horizontal = 6.dp).size(56.dp).focusRequester(playFocus).tvFocus(CircleShape)
+                            .clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    ) { PlayPauseIcon(ui.isPlaying, MaterialTheme.colorScheme.onPrimary, Modifier.size(32.dp)) }
+                    IconButton(onClick = { ui.next() }, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", modifier = Modifier.size(30.dp))
+                    }
+                    if (onLandscape != null || onEffects != null) Box(
+                        Modifier.padding(horizontal = 10.dp).size(width = 1.dp, height = 32.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
+                    )
+                    if (onLandscape != null) IconButton(onClick = onLandscape, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(Icons.Default.Landscape, contentDescription = "Fotos de paisajes")
+                    }
+                    if (onEffects != null) IconButton(onClick = onEffects, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = "Efectos")
+                    }
+                }
+                // Línea fina de progreso.
+                Box(
+                    Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp).fillMaxWidth().height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                ) {
+                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                }
+            }
         }
     }
 }
