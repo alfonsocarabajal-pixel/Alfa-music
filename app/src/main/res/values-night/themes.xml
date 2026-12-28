@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Eco" parent="android:Theme.Material.NoActionBar" />
+    <!-- Con el teléfono en modo oscuro. También tiene que ser AppCompat: si no, la app se cierra al tocar «Transmitir». -->
+    <style name="Theme.Eco" parent="Theme.AppCompat.NoActionBar" />
 </resources>
