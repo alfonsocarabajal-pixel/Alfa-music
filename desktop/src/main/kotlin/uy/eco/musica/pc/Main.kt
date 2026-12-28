@@ -16,6 +16,8 @@ import androidx.compose.ui.window.rememberWindowState
 fun main() {
     // Arranca el motor de YouTube en segundo plano (así la primera búsqueda es rápida).
     Thread({ runCatching { Motor.impl } }, "motor").apply { isDaemon = true }.start()
+    // Se fija si hay una versión nueva de la app de PC (y la baja en segundo plano).
+    PcUpdater.start()
     application {
         val state = rememberWindowState(size = DpSize(1100.dp, 760.dp))
         Window(

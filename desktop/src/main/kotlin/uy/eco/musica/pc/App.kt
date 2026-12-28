@@ -124,6 +124,8 @@ fun App() {
             else MainScreen()
             // Efectos al ritmo de la música, encima de todo.
             if (activated && Fx.open) PcEffects()
+            // «Hay una versión nueva → Actualizar».
+            UpdateBanner(Modifier.align(Alignment.TopCenter))
         }
     }
 }
