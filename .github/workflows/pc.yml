@@ -57,8 +57,8 @@ jobs:
             exit 1
           }
           # La app armada (sin instalar), para la autoprueba.
-          ./gradlew :desktop:createDistributable -PpcBuild=${{ github.run_number }} -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP" -q
-          ls desktop/build/compose/binaries/main
+          ./gradlew :desktop:createDistributable -PpcBuild=${{ github.run_number }} -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP"
+          find desktop/build/compose -maxdepth 5 -type d -name runtime
           MSI=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -1)
           cp "$MSI" AlfaMusic-PC.msi
           echo "::notice::Instalador de PC armado: $(( $(stat -c %s AlfaMusic-PC.msi) / 1024 / 1024 )) MB, versión 1.0.${{ github.run_number }}"
@@ -67,8 +67,10 @@ jobs:
         timeout-minutes: 6
         run: |
           # Con el Java recortado que va adentro del instalador (así se nota si falta alguna parte).
-          $root = Get-ChildItem "desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
-          $java = Join-Path $root.FullName "runtime/bin/java.exe"
+          $javaFile = Get-ChildItem "desktop/build/compose" -Recurse -Filter "java.exe" | Where-Object { $_.FullName -like "*\runtime\bin\java.exe" } | Select-Object -First 1
+          $root = $javaFile.Directory.Parent.Parent
+          $java = $javaFile.FullName
+          Write-Output "Java: $java"
           $cp = (Get-ChildItem (Join-Path $root.FullName "app") -Filter "*.jar" | ForEach-Object { $_.FullName }) -join ";"
           $out = Join-Path $env:RUNNER_TEMP "autoprueba.txt"
           & $java -Dfile.encoding=UTF-8 -cp $cp uy.eco.musica.pc.MainKt --autoprueba $out 2>&1 | Select-Object -Last 40
