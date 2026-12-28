@@ -26,7 +26,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() { // FragmentActivity: la ventanita de elegir Chromecast lo necesita
 
     private val ui by lazy { PlayerUi(Prefs(applicationContext)) }
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
 
         Especial.schedule(this)
         Dedications.schedule(this)
+        // Chromecast: al conectarse, lo que sonaba en el celular se pausa.
+        if (!Presences.isTv(this)) CastLink.init(this) { ui.controller?.pause() }
         // Tiempo real: mientras la app está a la vista, avisa cada minuto que está en uso (solo lo ve el administrador).
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {

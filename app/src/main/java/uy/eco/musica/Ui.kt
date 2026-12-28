@@ -388,6 +388,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                         onLandscape = if (Landscapes.list(context).isNotEmpty()) ({ landscape = true }) else null,
                         onEffects = { effects = true })
                     TvButton(pause = { ui.controller?.pause() })
+                    if (!isTv) CastButton()
                     IconButton(onClick = { showPrefs = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Preferencias")
                     }

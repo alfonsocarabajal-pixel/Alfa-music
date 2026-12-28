@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Eco" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- AppCompat: lo necesita la ventanita de Google para elegir el Chromecast. Todo lo demás lo dibuja Compose. -->
+    <style name="Theme.Eco" parent="Theme.AppCompat.Light.NoActionBar" />
     <color name="ic_launcher_background">#1F1B2E</color>
 </resources>

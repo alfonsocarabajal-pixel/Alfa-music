@@ -308,7 +308,17 @@ object TvRemote {
         }
     }
 
+    /** Conectado a un Chromecast: los controles van por CastLink (sin pedirle nada a una tele por wifi). */
+    fun connectCast(d: TvDevice) {
+        poll?.cancel()
+        connected.value = d
+        state.value = null
+    }
+
+    private val isCast get() = connected.value?.host == "cast"
+
     fun disconnect() {
+        if (isCast) CastLink.end()
         poll?.cancel()
         connected.value = null
         state.value = null
@@ -324,9 +334,13 @@ object TvRemote {
         }
     }
 
-    fun action(a: String, extra: JSONObject.() -> Unit = {}) = send(JSONObject().put("accion", a).apply(extra))
+    fun action(a: String, extra: JSONObject.() -> Unit = {}) {
+        if (isCast) { CastLink.action(a, JSONObject().apply(extra)); return }
+        send(JSONObject().put("accion", a).apply(extra))
+    }
 
     fun playSongs(songs: List<Song>, start: Int, shuffle: Boolean = false, playlistId: String = "", playlistName: String = "") {
+        if (isCast) { CastLink.playSongs(songs, start, shuffle); return }
         val arr = JSONArray()
         songs.forEach { arr.put(it.toJson()) }
         action("canciones") {
@@ -335,10 +349,14 @@ object TvRemote {
         }
     }
 
-    fun enqueue(song: Song) = action("agregar") { put("cancion", song.toJson()) }
+    fun enqueue(song: Song) {
+        if (isCast) { CastLink.enqueue(song); return }
+        action("agregar") { put("cancion", song.toJson()) }
+    }
 
-    fun playStations(stations: List<Station>, index: Int) = action("radios") {
-        put("ids", JSONArray(stations.map { it.id })); put("desde", index)
+    fun playStations(stations: List<Station>, index: Int) {
+        if (isCast) { CastLink.playStations(stations, index); return }
+        action("radios") { put("ids", JSONArray(stations.map { it.id })); put("desde", index) }
     }
 
     private fun request(d: TvDevice, method: String, path: String, body: String?): String {
