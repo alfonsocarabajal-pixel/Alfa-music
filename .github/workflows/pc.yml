@@ -56,6 +56,9 @@ jobs:
             grep -E '^e: |FAILED|error|Exception' salida.txt | grep -v '^\s*at ' | head -25 | sed 's#.*/desktop/src/#desktop/src/#' | sed 's/^/::error::/'
             exit 1
           }
+          # La app armada (sin instalar), para la autoprueba.
+          ./gradlew :desktop:createDistributable -PpcBuild=${{ github.run_number }} -PfsProject="$FS_PROJECT" -PfsGroup="$FS_GROUP" -q
+          ls desktop/build/compose/binaries/main
           MSI=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -1)
           cp "$MSI" AlfaMusic-PC.msi
           echo "::notice::Instalador de PC armado: $(( $(stat -c %s AlfaMusic-PC.msi) / 1024 / 1024 )) MB, versión 1.0.${{ github.run_number }}"
