@@ -59,6 +59,22 @@ jobs:
           MSI=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -1)
           cp "$MSI" AlfaMusic-PC.msi
           echo "::notice::Instalador de PC armado: $(( $(stat -c %s AlfaMusic-PC.msi) / 1024 / 1024 )) MB, versión 1.0.${{ github.run_number }}"
+      - name: Autoprueba (abre la app armada y revisa que tenga todo)
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $exe = Get-ChildItem "desktop/build/compose/binaries/main/app" -Recurse -Filter "Alfa Music.exe" | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP "autoprueba.txt"
+          Start-Process -FilePath $exe.FullName -ArgumentList "--autoprueba", $out -Wait -NoNewWindow
+          if (-not (Test-Path $out)) { Write-Output "::error::La app no arrancó (no dejó el resultado de la autoprueba)"; exit 1 }
+          Get-Content $out
+          $app = (Get-ChildItem "desktop/build/compose/binaries/main/app" -Recurse | Measure-Object -Property Length -Sum).Sum / 1MB
+          Write-Output ("::notice::App instalada: {0:N0} MB" -f $app)
+          Get-Content $out | Where-Object { $_ -like "AVISO*" } | ForEach-Object { Write-Output "::warning::$_" }
+          if (Select-String -Path $out -Pattern "RESULTADO: FALLA" -Quiet) {
+            Get-Content $out | Where-Object { $_ -like "FALLA*" } | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }
       - name: Publicar como prueba (no afecta a la app del celular)
         uses: softprops/action-gh-release@v2
         with:

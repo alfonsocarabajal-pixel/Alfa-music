@@ -465,12 +465,12 @@ private fun RetroPlaylists() {
             item { Text("< VOLVER   |   ${pixelNormalize(p.name)}", style = mono, modifier = Modifier.clickable { open = null }.padding(6.dp)) }
             item {
                 Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("> REPRODUCIR", style = mono, modifier = Modifier.clickable { Player.playList(p.name, p.songs) })
-                    Text("> ALEATORIO", style = mono, modifier = Modifier.clickable { Player.playList(p.name, p.songs, shuffled = true) })
+                    Text("> REPRODUCIR", style = mono, modifier = Modifier.clickable { Player.playList(p.name, p.songs, id = p.id) })
+                    Text("> ALEATORIO", style = mono, modifier = Modifier.clickable { Player.playList(p.name, p.songs, shuffled = true, id = p.id) })
                 }
             }
             itemsIndexed(p.songs) { i, s ->
-                RetroRow("${i + 1}. ${s.artist} - ${s.title}", formatTime(s.durationSec), Player.current?.song?.id == s.id) { Player.playList(p.name, p.songs, start = i) }
+                RetroRow("${i + 1}. ${s.artist} - ${s.title}", formatTime(s.durationSec), Player.current?.song?.id == s.id) { Player.playList(p.name, p.songs, start = i, id = p.id) }
             }
         } else {
             if (lists == null) item { Text("CARGANDO...", style = mono, modifier = Modifier.padding(6.dp)) }

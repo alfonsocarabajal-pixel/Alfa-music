@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -224,7 +222,7 @@ private fun ReceivedDialog(list: List<Nube.Dedication>, onDismiss: () -> Unit) {
                             Text(d.song.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(d.song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Button(onClick = { Player.playNow(d.song); onDismiss() }) { Icon(Icons.Default.PlayArrow, null); Text(" Escuchar") }
+                        Button(onClick = { Player.playNow(d.song); onDismiss() }) { Icon(Ico.PlayArrow, null); Text(" Escuchar") }
                     }
                     if (d.text.isNotBlank()) Text("“${d.text}”", fontStyle = FontStyle.Italic)
                 }

@@ -13,9 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -99,8 +96,8 @@ private fun KaraokeSearch() {
         Box(Modifier.fillMaxWidth().padding(16.dp)) {
             OutlinedTextField(
                 query, { query = it }, singleLine = true, shape = RoundedCornerShape(28.dp),
-                placeholder = { Text("¿Qué querés cantar?") }, leadingIcon = { Icon(Icons.Default.Mic, null) },
-                trailingIcon = { Icon(Icons.Default.Search, "Buscar") },
+                placeholder = { Text("¿Qué querés cantar?") }, leadingIcon = { Icon(Ico.Mic, null) },
+                trailingIcon = { Icon(Ico.Search, "Buscar") },
                 modifier = Modifier.fillMaxWidth().onKeyEvent { if (it.key == Key.Enter) { search(); true } else false },
             )
             DropdownMenu(suggestions.isNotEmpty(), { suggestions = emptyList() }) {

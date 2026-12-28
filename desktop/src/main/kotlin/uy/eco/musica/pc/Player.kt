@@ -85,6 +85,9 @@ object Player {
         private set
     var shuffle by mutableStateOf(false)
         private set
+    /** La música que quedó en pausa al poner una radio («Volver a la música»). */
+    var pausedMusic by mutableStateOf<PausedMusic?>(null)
+        private set
     /** Nombre de la playlist cargada (vacío si la cola se armó a mano). */
     var loadedName by mutableStateOf("")
         private set
@@ -105,11 +108,16 @@ object Player {
     init {
         engine.volume = Store.get("volumen", "0.8").toFloatOrNull() ?: 0.8f
         restore()
+        pausedMusic = PausedMusic.load()
     }
+
+    /** Si hay una tele o un Chromecast conectado, las órdenes van para allá. */
+    private val remote: Destino? get() = Tele.target
 
     // ── Acciones ──
 
     fun playNow(song: Song) {
+        remote?.let { it.playSongs(listOf(song), 0, false, "", ""); return }
         set(listOf(QItem(song)), 0)
         loadedName = ""
         Store.put("ultimo_tema", song.toJson().toString())
@@ -120,8 +128,10 @@ object Player {
         loadedName = ""
     }
 
-    fun playList(name: String, songs: List<Song>, start: Int = 0, shuffled: Boolean = false) {
+    fun playList(name: String, songs: List<Song>, start: Int = 0, shuffled: Boolean = false, id: String = "") {
         if (songs.isEmpty()) return
+        if (id.isNotBlank()) Recientes.playlist(id, name, songs)
+        remote?.let { it.playSongs(songs, start, shuffled, name, id); return }
         var items = songs.map { QItem(it) }
         var first = start.coerceIn(0, items.size - 1)
         if (shuffled) {
@@ -135,6 +145,10 @@ object Player {
 
     fun playStations(list: List<Station>, start: Int) {
         if (list.isEmpty()) return
+        list.getOrNull(start)?.let { Recientes.radio(it) }
+        remote?.let { it.playStations(list, start); return }
+        // La música que sonaba queda guardada para «Volver a la música».
+        if (!stationsMode) snapshotMusic()
         shuffle = false
         set(list.map { QItem(Song("emisora:" + it.id, it.name, it.dial + " · En vivo", 0, it.logo, it.logo), station = it) }, start)
         loadedName = ""
@@ -143,6 +157,7 @@ object Player {
 
     /** «+»: después de lo agregado a mano, antes de las sugerencias de la radio. */
     fun enqueue(song: Song) {
+        remote?.let { it.enqueue(song); return }
         if (queue.isEmpty() || stationsMode) { playNow(song); return }
         val firstSuggestion = (index + 1 until queue.size).firstOrNull { queue[it].suggestion } ?: queue.size
         queue = queue.toMutableList().apply { add(firstSuggestion, QItem(song)) }
@@ -151,6 +166,12 @@ object Player {
 
     fun playAt(i: Int) {
         if (i !in queue.indices) return
+        remote?.let { r ->
+            // Tocar un tema de la cola con la tele conectada: la cola entera va para la tele.
+            if (stationsMode) r.playStations(queue.mapNotNull { it.station }, i)
+            else r.playSongs(queue.map { it.song }, i, false, loadedName, "")
+            return
+        }
         index = i
         start(0)
     }
@@ -163,6 +184,7 @@ object Player {
     }
 
     fun toggle() {
+        remote?.let { it.action(if (Tele.state?.playing == true) "pausa" else "play"); return }
         val c = current ?: return
         when {
             playing -> {
@@ -178,6 +200,7 @@ object Player {
 
     /** ⏹: corta y vuelve al principio del tema. */
     fun stop() {
+        remote?.let { it.action("pausa"); return }
         engine.stop()
         engine.paused = false
         playing = false
@@ -187,12 +210,14 @@ object Player {
     }
 
     fun next() {
+        remote?.let { it.action("siguiente"); return }
         if (queue.isEmpty()) return
         if (index + 1 < queue.size) playAt(index + 1)
         else if (stationsMode) playAt(0) // las radios dan la vuelta
     }
 
     fun previous() {
+        remote?.let { it.action("anterior"); return }
         if (queue.isEmpty()) return
         when {
             stationsMode -> playAt(if (index > 0) index - 1 else queue.size - 1)
@@ -203,6 +228,7 @@ object Player {
     }
 
     fun seek(ms: Long) {
+        remote?.let { it.action("ir", org.json.JSONObject().put("ms", ms)); return }
         if (current?.station != null) return
         if (!playing && !engine.paused) start(ms) else engine.seek(ms)
     }
@@ -217,6 +243,7 @@ object Player {
     }
 
     fun toggleShuffle() {
+        remote?.let { it.action("aleatorio", org.json.JSONObject().put("si", Tele.state?.shuffle != true)); return }
         shuffle = !shuffle
         if (shuffle && index >= 0) {
             // Lo que falta sonar se mezcla; lo ya sonado queda igual.
@@ -224,6 +251,58 @@ object Player {
             queue = head + queue.drop(index + 1).shuffled()
         }
         save()
+    }
+
+    /** Al conectar una tele: lo que sonaba en la compu se pausa y sigue allá. */
+    fun handOff(to: Destino) {
+        val c = current ?: return
+        val wasPlaying = playing
+        if (playing) toggle0()
+        if (!wasPlaying) return
+        if (c.station != null) to.playStations(queue.mapNotNull { it.station }, index)
+        else if (c.karaokeQuery == null) to.playSongs(queue.filter { it.karaokeQuery == null }.map { it.song }, index.coerceAtLeast(0), false, loadedName, "")
+    }
+
+    /** Pausa en la compu (sin pasar por la tele). */
+    private fun toggle0() {
+        val c = current ?: return
+        if (c.station != null) engine.stop() else engine.paused = true
+        playing = false
+        save()
+    }
+
+    // ── La música mientras suena una radio ──
+
+    private fun snapshotMusic() {
+        val items = queue.filter { it.station == null && it.karaokeQuery == null }
+        if (items.isEmpty()) return
+        val cur = current
+        val m = PausedMusic(items, items.indexOfFirst { it.key == cur?.key }.coerceAtLeast(0), engine.positionMs, loadedName)
+        pausedMusic = m
+        m.save()
+    }
+
+    /** «Volver a la música»: sigue donde había quedado. */
+    fun resumeMusic() {
+        val m = pausedMusic ?: return
+        pausedMusic = null
+        PausedMusic.clear()
+        if (remote != null) { playList(m.name, m.items.map { it.song }, m.index); return }
+        queue = m.items
+        index = m.index.coerceIn(0, m.items.size - 1)
+        played.clear()
+        radioSeed = null
+        loadedName = m.name
+        start(m.positionMs)
+    }
+
+    /** «Para después» (desde «¿Qué tema es?»): queda primero en la música en pausa. */
+    fun laterAfterRadio(song: Song) {
+        val m = pausedMusic
+        val next = if (m == null) PausedMusic(listOf(QItem(song)), 0, 0, "")
+        else m.copy(items = m.items.toMutableList().apply { add((m.index + 1).coerceAtMost(size), QItem(song)) })
+        pausedMusic = next
+        next.save()
     }
 
     // ── Interno ──
@@ -328,6 +407,26 @@ object Player {
             index = o.optInt("i").coerceIn(0, items.size - 1)
             loadedName = o.optString("nombre")
         }
+    }
+}
+
+/** La música guardada mientras suena una radio. */
+data class PausedMusic(val items: List<QItem>, val index: Int, val positionMs: Long, val name: String) {
+    fun save() {
+        val arr = JSONArray()
+        items.forEach { arr.put(it.song.toJson()) }
+        Store.put("musica", JSONObject().put("canciones", arr).put("i", index).put("pos", positionMs).put("nombre", name).toString())
+    }
+
+    companion object {
+        fun load(): PausedMusic? = runCatching {
+            val o = JSONObject(Store.get("musica").ifBlank { return null })
+            val arr = o.getJSONArray("canciones")
+            val items = (0 until arr.length()).mapNotNull { songFromJson(arr.getJSONObject(it))?.let { s -> QItem(s) } }
+            if (items.isEmpty()) null else PausedMusic(items, o.optInt("i").coerceIn(0, items.size - 1), o.optLong("pos"), o.optString("nombre"))
+        }.getOrNull()
+
+        fun clear() = Store.remove("musica")
     }
 }
 

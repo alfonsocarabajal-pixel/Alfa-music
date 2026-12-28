@@ -54,12 +54,16 @@ val javacpp = "1.5.11"
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
-    implementation(compose.materialIconsExtended)
+    // Sin la librería grande de íconos: los pocos que se usan están en Iconos.kt.
     implementation(project(":motor-api"))
     implementation(project(":motor"))
     implementation(project(":karaoke"))
     implementation("org.json:json:20240303")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+    // Buscar la tele y los Chromecast en el wifi (mDNS).
+    implementation("org.jmdns:jmdns:3.5.9")
+    // Teclas multimedia del teclado aunque la app esté minimizada (Windows).
+    implementation("net.java.dev.jna:jna:5.15.0")
 
     // Decodificador de audio (FFmpeg): lee el audio de YouTube y las radios.
     // Solo la parte de FFmpeg de JavaCV (sin OpenCV ni cámaras: no hacen falta y pesan mucho).
@@ -85,7 +89,12 @@ compose.desktop {
             packageVersion = pcVersion
             description = "Alfa Music para la compu"
             vendor = "Alfa Music"
-            includeAllModules = true
+            // Solo las partes de Java que usa la app (antes iban todas: el instalador pesaba 156 MB).
+            modules(
+                "java.desktop", "java.logging", "java.naming", "java.net.http", "java.prefs", "java.sql", "java.xml",
+                "java.management", "java.scripting", "jdk.unsupported", "jdk.crypto.ec", "jdk.charsets", "jdk.zipfs",
+                "jdk.httpserver", "jdk.accessibility",
+            )
             windows {
                 menu = true
                 menuGroup = "Alfa Music"

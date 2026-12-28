@@ -1,5 +1,14 @@
 package uy.eco.musica.pc
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.State
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -37,16 +46,40 @@ import java.net.URI
 import java.util.Collections
 
 enum class ThemeMode(val title: String, val description: String) {
-    NORMAL("Normal", "Clarito, en el color que elijas, y se tiñe con lo que suena"),
+    NORMAL("Normal", "Clarito, en el color que elijas"),
     OSCURO("Oscuro", "Tonos de negro y letras blancas"),
     CLARO("Claro", "Gris muy suave, sin blanco puro"),
 }
 
-enum class Palette(val title: String, val bg: Color, val container: Color, val high: Color, val primary: Color) {
+enum class Palette(
+    val title: String, val bg: Color, val container: Color, val high: Color, val primary: Color,
+    /** Colores del degradé de arriba (vacío = un solo color). */
+    val glow: List<Color> = emptyList(),
+    /** El degradé se mueve despacito. */
+    val animated: Boolean = false,
+) {
     VIOLETA("Violeta", Color(0xFFEEE7FA), Color(0xFFDFD3F5), Color(0xFFD3C4F0), Color(0xFF5B3FD1)),
     CELESTE("Celeste", Color(0xFFE6F0FA), Color(0xFFD2E4F5), Color(0xFFC4DAF1), Color(0xFF1F6FB2)),
     MENTA("Menta", Color(0xFFE4F3EB), Color(0xFFCDE9DA), Color(0xFFBFE2CF), Color(0xFF1E7A55)),
     DURAZNO("Durazno", Color(0xFFFBEAE0), Color(0xFFF5D6C5), Color(0xFFF0C9B4), Color(0xFFB5502B)),
+    ATARDECER(
+        "Atardecer", Color(0xFFFCEBE8), Color(0xFFF7D7DA), Color(0xFFF1C6D0), Color(0xFFC2416B),
+        glow = listOf(Color(0xFFFFCFAE), Color(0xFFF9B3C9), Color(0xFFD8C1F2)),
+    ),
+    OCEANO(
+        "Océano", Color(0xFFE4F2F6), Color(0xFFCFE7EE), Color(0xFFBFDFE9), Color(0xFF0E7490),
+        glow = listOf(Color(0xFF9EDCF2), Color(0xFFB9EDE6), Color(0xFFD6F3EE)),
+    ),
+    AURORA(
+        "Aurora", Color(0xFFE8F2F1), Color(0xFFD4E9E8), Color(0xFFC6E0E3), Color(0xFF3B6FB0),
+        glow = listOf(Color(0xFFADEFD5), Color(0xFFB3D6F7), Color(0xFFD9C2F5)),
+        animated = true,
+    ),
+    ARCOIRIS(
+        "Arcoíris", Color(0xFFF1ECF7), Color(0xFFE3DAF1), Color(0xFFD8CCEC), Color(0xFF6D4BD6),
+        glow = listOf(Color(0xFFFFC8C8), Color(0xFFFFE3B0), Color(0xFFC9F0C4), Color(0xFFBFDDFB), Color(0xFFDCC6F7)),
+        animated = true,
+    ),
 }
 
 /** Cómo se ve la app (Preferencias). */
@@ -144,17 +177,34 @@ fun AlfaTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Fondo de la ventana: en Normal, un brillo arriba con el color elegido y un toque de la carátula. */
+/** Fondo de la ventana: en Normal, arriba el color elegido (o su degradé, que en Aurora y Arcoíris se mueve). */
 @Composable
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
+    val bg = MaterialTheme.colorScheme.background
+    val p = Look.palette
+    val normal = Look.mode == ThemeMode.NORMAL
     val glow by animateColorAsState(
-        if (Look.mode == ThemeMode.NORMAL) Look.palette.let { p ->
-            val base = lerp(p.high, p.primary, 0.18f)
-            Look.songColor?.let { lerp(base, it, 0.2f) } ?: base
-        } else Color.Transparent, tween(900), label = "brillo",
+        if (normal && p.glow.isEmpty()) lerp(p.high, p.primary, 0.18f) else Color.Transparent, tween(900), label = "brillo",
     )
+    // Se lee solo al dibujar: así el movimiento no vuelve a armar la pantalla en cada cuadro.
+    val shift: State<Float>? = if (normal && p.animated) {
+        rememberInfiniteTransition(label = "degradé").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse), label = "degradé",
+        )
+    } else null
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize().background(bg)
+            .then(
+                if (normal && p.glow.isNotEmpty()) Modifier.drawBehind {
+                    val h = size.height * 0.5f
+                    val dx = size.width * ((shift?.value ?: 0.5f) - 0.5f)
+                    drawRect(
+                        Brush.linearGradient(p.glow, start = Offset(dx - size.width * 0.3f, 0f), end = Offset(dx + size.width * 1.3f, h)),
+                        size = Size(size.width, h),
+                    )
+                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to bg, startY = h * 0.15f, endY = h), size = Size(size.width, h))
+                } else Modifier
+            )
             .background(Brush.verticalGradient(0f to glow, 0.35f to Color.Transparent)),
         content = content,
     )
@@ -187,12 +237,12 @@ object Images {
 }
 
 @Composable
-fun Thumb(url: String?, size: Dp, modifier: Modifier = Modifier) {
+fun Thumb(url: String?, size: Dp, modifier: Modifier = Modifier, square: Boolean = false) {
     val img by produceState(url?.let { Images.cached(it) }, url) {
         value = url?.let { Images.cached(it) }
         if (url != null && value == null) value = withContext(Dispatchers.IO) { Images.load(url) }
     }
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.14f)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Box(modifier.size(size).clip(RoundedCornerShape(if (square) 0.dp else size * 0.14f)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }

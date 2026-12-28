@@ -29,9 +29,36 @@ data class Playlist(
 /** Lo que se guarda en la compu (en el registro de Windows, por usuario). */
 object Store {
     private val p: Preferences = Preferences.userRoot().node("uy/eco/musica/pc")
-    fun get(key: String, def: String = ""): String = p.get(key, def)
-    fun put(key: String, value: String) { p.put(key, value); runCatching { p.flush() } }
-    fun remove(key: String) { p.remove(key); runCatching { p.flush() } }
+    // Windows guarda cada valor con un máximo de 8192 letras: lo más largo (la cola) va en pedazos.
+    private const val PIECE = 8000
+    private const val PIECES = "\u0001pedazos:"
+
+    fun get(key: String, def: String = ""): String {
+        val v = p.get(key, null) ?: return def
+        if (!v.startsWith(PIECES)) return v
+        val n = v.removePrefix(PIECES).toIntOrNull() ?: return def
+        return (1..n).joinToString("") { p.get("$key#$it", "") }
+    }
+
+    @Synchronized fun put(key: String, value: String) {
+        runCatching {
+            dropPieces(key)
+            if (value.length <= PIECE) p.put(key, value)
+            else {
+                val parts = value.chunked(PIECE)
+                parts.forEachIndexed { i, part -> p.put("$key#${i + 1}", part) }
+                p.put(key, PIECES + parts.size)
+            }
+            p.flush()
+        }
+    }
+
+    @Synchronized fun remove(key: String) { runCatching { dropPieces(key); p.remove(key); p.flush() } }
+
+    private fun dropPieces(key: String) {
+        val v = p.get(key, null) ?: return
+        if (v.startsWith(PIECES)) (1..(v.removePrefix(PIECES).toIntOrNull() ?: 0)).forEach { p.remove("$key#$it") }
+    }
     fun clear() { runCatching { p.clear(); p.flush() } }
 }
 

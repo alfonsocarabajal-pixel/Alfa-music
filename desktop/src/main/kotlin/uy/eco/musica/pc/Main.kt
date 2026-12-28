@@ -13,28 +13,39 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
 /** Alfa Music para Windows. */
-fun main() {
+fun main(args: Array<String>) {
+    // La compilación abre la app así para revisar que el instalador tenga todo lo que hace falta.
+    if (args.firstOrNull() == "--autoprueba") {
+        AutoPrueba.run(java.io.File(args.getOrElse(1) { "autoprueba.txt" }))
+        kotlin.system.exitProcess(0)
+    }
     // Arranca el motor de YouTube en segundo plano (así la primera búsqueda es rápida).
     Thread({ runCatching { Motor.impl } }, "motor").apply { isDaemon = true }.start()
     // Se fija si hay una versión nueva de la app de PC (y la baja en segundo plano).
     PcUpdater.start()
     // Cada minuto: «usando la app» (para el administrador) y dedicatorias nuevas.
     Background.start()
+    // Teclas multimedia aunque la app esté minimizada.
+    MediaKeys.start()
+    // Busca teles con Alfa Music y Chromecast en el wifi.
+    Tele.startDiscovery()
+    // El tema que está pasando la radio («¿Qué tema es?»).
+    OnAir.start()
     application {
         val state = rememberWindowState(size = DpSize(1100.dp, 760.dp))
         Window(
-            onCloseRequest = { Player.engine.stop(); exitApplication() },
+            onCloseRequest = { Player.engine.stop(); Tele.disconnect(); exitApplication() },
             state = state,
             title = "Alfa Music",
             icon = painterResource("alfa.png"),
             onPreviewKeyEvent = { e ->
                 if (e.type != KeyEventType.KeyDown) return@Window false
                 when {
-                    // Teclas multimedia del teclado (con la ventana activa).
-                    e.key == Key.MediaPlayPause -> { Player.toggle(); true }
-                    e.key == Key.MediaNext -> { Player.next(); true }
-                    e.key == Key.MediaPrevious -> { Player.previous(); true }
-                    e.key == Key.MediaStop -> { Player.stop(); true }
+                    // Teclas multimedia del teclado (con la ventana activa), si Windows no nos las dio ya.
+                    e.key == Key.MediaPlayPause && !MediaKeys.playPause() -> { Player.toggle(); true }
+                    e.key == Key.MediaNext && !MediaKeys.nextKey() -> { Player.next(); true }
+                    e.key == Key.MediaPrevious && !MediaKeys.previousKey() -> { Player.previous(); true }
+                    e.key == Key.MediaStop && !MediaKeys.stopKey() -> { Player.stop(); true }
                     // Ctrl + espacio / flechas: controles.
                     e.isCtrlPressed && e.key == Key.Spacebar -> { Player.toggle(); true }
                     e.isCtrlPressed && e.key == Key.DirectionRight -> { Player.next(); true }
