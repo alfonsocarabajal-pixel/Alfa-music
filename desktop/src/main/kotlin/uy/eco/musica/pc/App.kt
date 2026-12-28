@@ -685,6 +685,12 @@ fun PrefsDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text("Alfa Music para PC · versión ${Config.VERSION}" + if (Acceso.name.isNotBlank()) " · ${Acceso.name}" else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(PcUpdater.status.ifBlank { " " }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (PcUpdater.ready != null) TextButton(onClick = { PcUpdater.install() }) { Text("Actualizar") }
+                    else TextButton(onClick = { PcUpdater.checkInBackground() }, enabled = PcUpdater.downloading == null) { Text("Buscar actualizaciones") }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } },

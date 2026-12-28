@@ -38,56 +38,84 @@ object PcUpdater {
     var ready by mutableStateOf<Update?>(null)
     var installing by mutableStateOf(false)
     var dismissed by mutableStateOf(false)
+    /** Mientras se baja la versión nueva: cuánto va (0 a 100). */
+    var downloading by mutableStateOf<Int?>(null)
+    var downloadingBuild by mutableStateOf(0)
+    /** Lo que pasó en la última búsqueda (se ve en Preferencias). */
+    var status by mutableStateOf("")
+
+    private val lock = Any()
 
     private const val REPO = "alfonsocarabajal-pixel/Alfa-music"
 
     fun start() {
         thread(isDaemon = true, name = "actualizar") {
             while (true) {
-                runCatching { check() }
-                Thread.sleep(6 * 60 * 60 * 1000L)
+                checkNow()
+                // Cada media hora (preguntarle a GitHub es liviano; solo se baja si hay algo nuevo).
+                Thread.sleep(30 * 60 * 1000L)
             }
         }
     }
 
+    /** Desde Preferencias: «Buscar actualizaciones». */
+    fun checkInBackground() = thread(isDaemon = true, name = "actualizar-ya") { checkNow() }
+
+    private fun checkNow() = synchronized(lock) {
+        runCatching { check() }.onFailure {
+            ui { downloading = null; status = "No se pudo buscar la versión nueva (${it.message ?: it.javaClass.simpleName})" }
+        }
+    }
+
+    private fun ui(block: () -> Unit) = javax.swing.SwingUtilities.invokeLater(block)
+
     private fun check() {
         if (ready != null) return
+        ui { status = "Buscando…" }
         val conn = URL("https://api.github.com/repos/$REPO/releases?per_page=30").openConnection() as HttpURLConnection
         val arr = try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
-            if (conn.responseCode != 200) return
+            if (conn.responseCode != 200) throw java.io.IOException("GitHub respondió ${conn.responseCode}")
             JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
         } finally {
             conn.disconnect()
         }
-        var best: Pair<Int, String>? = null
+        var best: Triple<Int, String, Long>? = null
         for (i in 0 until arr.length()) {
             val r = arr.getJSONObject(i)
             val n = r.optString("tag_name").removePrefix("pc-prueba-").toIntOrNull() ?: continue
             if (!r.optString("tag_name").startsWith("pc-prueba-")) continue
             val assets = r.optJSONArray("assets") ?: continue
-            val url = (0 until assets.length()).map { assets.getJSONObject(it) }
-                .firstOrNull { it.optString("name").endsWith(".msi") }?.optString("browser_download_url") ?: continue
-            if (n > Config.BUILD && (best == null || n > best.first)) best = n to url
+            val asset = (0 until assets.length()).map { assets.getJSONObject(it) }
+                .firstOrNull { it.optString("name").endsWith(".msi") } ?: continue
+            val url = asset.optString("browser_download_url")
+            if (url.isBlank()) continue
+            if (n > Config.BUILD && (best == null || n > best.first)) best = Triple(n, url, asset.optLong("size"))
         }
-        val (n, url) = best ?: return
+        val (n, url, size) = best ?: run { ui { status = "Tenés la última versión (1.0.${Config.BUILD})" }; return }
         val dir = File(System.getProperty("java.io.tmpdir"), "AlfaMusic").apply { mkdirs() }
         val file = File(dir, "AlfaMusic-PC-$n.msi")
-        if (!file.exists() || file.length() < 1_000_000) {
+        // Si quedó a medio bajar (o de otro tamaño), se baja de nuevo.
+        if (!file.exists() || (size > 0 && file.length() != size) || file.length() < 1_000_000) {
             val tmp = File(dir, "descargando-$n.part")
-            download(url, tmp)
-            if (tmp.length() < 1_000_000) { tmp.delete(); return }
+            ui { downloadingBuild = n; downloading = 0; status = "Bajando la versión 1.0.$n…" }
+            download(url, tmp, size)
+            if (tmp.length() < 1_000_000 || (size > 0 && tmp.length() != size)) {
+                tmp.delete()
+                throw java.io.IOException("la descarga quedó incompleta")
+            }
             file.delete()
-            tmp.renameTo(file)
+            if (!tmp.renameTo(file)) throw java.io.IOException("no se pudo guardar el instalador")
         }
         // Borra instaladores viejos.
         dir.listFiles()?.filter { it.name.endsWith(".msi") && it != file }?.forEach { it.delete() }
-        ready = Update(n, file)
+        val u = Update(n, file)
+        ui { downloading = null; ready = u; dismissed = false; status = "Versión 1.0.$n lista para instalar" }
     }
 
-    private fun download(url: String, to: File) {
+    private fun download(url: String, to: File, size: Long) {
         var u = URL(url)
         repeat(5) {
             val c = u.openConnection() as HttpURLConnection
@@ -98,7 +126,23 @@ object PcUpdater {
             if (code in 300..399) {
                 u = URL(u, c.getHeaderField("Location")); c.disconnect(); return@repeat
             }
-            c.inputStream.use { input -> to.outputStream().use { input.copyTo(it) } }
+            if (code != 200) { c.disconnect(); throw java.io.IOException("la descarga respondió $code") }
+            val total = size.takeIf { it > 0 } ?: c.contentLengthLong
+            c.inputStream.use { input ->
+                to.outputStream().use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    var done = 0L
+                    var shown = -1
+                    while (true) {
+                        val r = input.read(buf)
+                        if (r < 0) break
+                        out.write(buf, 0, r)
+                        done += r
+                        val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+                        if (pct != shown) { shown = pct; ui { downloading = pct } }
+                    }
+                }
+            }
             c.disconnect()
             return
         }
@@ -132,6 +176,17 @@ object PcUpdater {
 /** Aviso arriba: «Hay una versión nueva → Actualizar». */
 @Composable
 fun UpdateBanner(modifier: Modifier = Modifier) {
+    PcUpdater.downloading?.let { pct ->
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp,
+            modifier = modifier.padding(12.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Bajando la versión nueva (1.0.${PcUpdater.downloadingBuild})… $pct %", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        return
+    }
     val u = PcUpdater.ready ?: return
     if (PcUpdater.dismissed) return
     Surface(
