@@ -1,0 +1,22 @@
+name: Cambiar el nombre de una persona
+
+on:
+  push:
+    branches: [renombrar]
+
+jobs:
+  renombrar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cambiar nombre
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          pip install -q google-auth requests
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          openssl enc -d -aes-256-cbc -pbkdf2 -in tools/renombrar.json.enc -out "$RUNNER_TEMP/renombrar.json" -pass env:ALFA_KS_PASS
+          python3 tools/renombrar.py "$RUNNER_TEMP/renombrar.json"
