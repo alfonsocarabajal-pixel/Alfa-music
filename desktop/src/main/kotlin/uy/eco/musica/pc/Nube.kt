@@ -124,6 +124,87 @@ object Nube {
             .put("duenio", str(p.owner)).put("participantes", strArray(p.members)).put("editores", strArray(p.editors))
     }
 
+    // ---- Personas, compartir y borrar ----
+
+    data class Person(val id: String, val name: String, val active: Boolean)
+
+    /** Las personas que usan la app. */
+    fun users(): List<Person> {
+        val res = try { JSONObject(http("GET", "$API$groupPath/usuarios?pageSize=300")) } catch (e: HttpError) {
+            if (e.code == 404) return emptyList() else throw e
+        }
+        val docs = res.optJSONArray("documents") ?: return emptyList()
+        return (0 until docs.length()).mapNotNull { i ->
+            val d = docs.getJSONObject(i)
+            val f = d.optJSONObject("fields") ?: return@mapNotNull null
+            Person(d.optString("name").substringAfterLast('/'), f.str("nombre").ifBlank { "Sin nombre" },
+                f.optJSONObject("activo")?.optBoolean("booleanValue") != false)
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    fun get(id: String): Playlist? = try { parse(JSONObject(http("GET", "$API$groupPath/listas/$id"))) } catch (e: HttpError) {
+        if (e.code == 404) null else throw e
+    }
+
+    /** Comparte (o deja de compartir) una playlist: quién la ve y quién puede cambiarla. */
+    fun setAccess(id: String, members: List<String>, editors: List<String>) {
+        commit(JSONObject()
+            .put("update", JSONObject().put("name", "$groupPath/listas/$id").put("fields", JSONObject()
+                .put("participantes", strArray(members)).put("editores", strArray(editors))))
+            .put("updateMask", mask("participantes", "editores"))
+            .put("currentDocument", JSONObject().put("exists", true)))
+    }
+
+    fun delete(id: String) = commit(JSONObject().put("delete", "$groupPath/listas/$id"))
+
+    // ---- Dedicatorias ----
+
+    data class Dedication(val id: String, val fromName: String, val song: Song, val text: String, val created: Long)
+
+    fun dedicate(to: String, song: Song, text: String, fromName: String) {
+        val now = System.currentTimeMillis()
+        val cancion = JSONObject().put("mapValue", JSONObject().put("fields", JSONObject()
+            .put("id", str(song.id)).put("t", str(song.title.take(150))).put("a", str(song.artist.take(100)))
+            .put("d", int(song.durationSec)).put("th", str(song.thumb.orEmpty())).put("art", str(song.art.orEmpty()))))
+        commit(JSONObject()
+            .put("update", JSONObject().put("name", "$groupPath/dedicatorias/${newId()}").put("fields", JSONObject()
+                .put("de", str(userId)).put("deNombre", str(fromName.ifBlank { "Alguien" }.take(40)))
+                .put("para", str(to)).put("cancion", cancion).put("texto", str(text.trim().take(140)))
+                .put("creada", int(now))))
+            .put("currentDocument", JSONObject().put("exists", false)))
+    }
+
+    /** Las que me dedicaron en el último mes, la más nueva primero. */
+    fun dedicationsForMe(): List<Dedication> {
+        if (userId.isBlank()) return emptyList()
+        val q = JSONObject().put("structuredQuery", JSONObject()
+            .put("from", JSONArray().put(JSONObject().put("collectionId", "dedicatorias")))
+            .put("where", JSONObject().put("fieldFilter", JSONObject()
+                .put("field", JSONObject().put("fieldPath", "para")).put("op", "EQUAL").put("value", str(userId)))))
+        val res = JSONArray(http("POST", "$API$groupPath:runQuery", q.toString()))
+        val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        return (0 until res.length()).mapNotNull { i ->
+            val d = res.optJSONObject(i)?.optJSONObject("document") ?: return@mapNotNull null
+            val f = d.optJSONObject("fields") ?: return@mapNotNull null
+            val c = f.optJSONObject("cancion")?.optJSONObject("mapValue")?.optJSONObject("fields") ?: return@mapNotNull null
+            val sid = c.str("id").takeIf { it.length == 11 } ?: return@mapNotNull null
+            val created = f.long("creada")
+            if (created < cutoff) return@mapNotNull null
+            Dedication(d.optString("name").substringAfterLast('/'), f.str("deNombre").ifBlank { "Alguien" },
+                Song(sid, c.str("t"), c.str("a"), c.long("d"), c.str("th").ifBlank { null }, c.str("art").ifBlank { null }),
+                f.str("texto"), created)
+        }.sortedByDescending { it.created }
+    }
+
+    // ---- Tiempo real (lo ve solo el administrador) ----
+
+    fun publishPresence(name: String) {
+        if (userId.isBlank()) return
+        commit(JSONObject().put("update", JSONObject().put("name", "$groupPath/presencia/$userId").put("fields", JSONObject()
+            .put("nombre", str(name.ifBlank { "Sin nombre" }.take(40))).put("equipo", str("compu"))
+            .put("actualizado", int(System.currentTimeMillis())))))
+    }
+
     // ---- Contenido (radios) ----
 
     /** Un documento de contenido (radios, saludos…): su JSON, o null. */

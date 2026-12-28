@@ -1,5 +1,18 @@
 package uy.eco.musica.pc
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -126,6 +139,7 @@ fun App() {
             if (activated && Fx.open) PcEffects()
             // «Hay una versión nueva → Actualizar».
             UpdateBanner(Modifier.align(Alignment.TopCenter))
+            if (activated) PcDialogs()
         }
     }
 }
@@ -287,6 +301,7 @@ private fun ResultsList(loading: Boolean, results: List<Song>, message: String?,
                 items(results, key = { it.id }) { s ->
                     SongRow(s.thumb, s.title, listOf(s.artist, formatTime(s.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
                         Player.current?.song?.id == s.id, onClick = { Player.playNow(s) }) {
+                        IconButton(onClick = { Dialogs.addTo = s }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Agregar a una playlist") }
                         IconButton(onClick = { Player.enqueue(s); Toast.show("Agregada a la cola") }) { Icon(Icons.Default.Add, "Agregar a la cola") }
                     }
                 }
@@ -297,13 +312,32 @@ private fun ResultsList(loading: Boolean, results: List<Song>, message: String?,
 
 @Composable
 private fun QueueList(onSave: () -> Unit) {
-    val q = Player.queue
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
+    val listState = rememberLazyListState()
+    // Mientras se arrastra se usa una copia, para que la lista se acomode al instante.
+    var dragKey by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var items by remember { mutableStateOf(Player.queue) }
+    val q = if (dragKey != null) items else Player.queue
+    fun onDrag(dy: Float) {
+        val key = dragKey ?: return
+        dragOffset += dy
+        val info = listState.layoutInfo.visibleItemsInfo
+        val cur = info.firstOrNull { it.key == key } ?: return
+        val center = cur.offset + dragOffset + cur.size / 2f
+        val target = info.firstOrNull { it.key != key && it.key is Long && center.toInt() in it.offset until it.offset + it.size } ?: return
+        val from = items.indexOfFirst { it.key == key }
+        val to = items.indexOfFirst { it.key == target.key }
+        if (from < 0 || to < 0) return
+        items = items.toMutableList().apply { add(to, removeAt(from)) }
+        dragOffset += cur.offset - target.offset
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        item(key = "cabecera") {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Player.loadedName.ifBlank { "Tu cola" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                    Text("${q.size} canciones" + if (Player.shuffle) " · Aleatorio" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${q.size} canciones" + (if (Player.shuffle) " · Aleatorio" else "") + " · arrastrá un tema para moverlo",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (!Player.stationsMode && Nube.enabled) IconButton(onClick = onSave) { Icon(Icons.Default.Save, "Guardar como playlist", tint = MaterialTheme.colorScheme.onBackground) }
                 if (!Player.stationsMode) IconButton(onClick = { Player.toggleShuffle() }) {
@@ -313,11 +347,34 @@ private fun QueueList(onSave: () -> Unit) {
         }
         val firstSuggestion = q.indexOfFirst { it.suggestion }
         itemsIndexed(q, key = { _, it -> it.key }) { i, item ->
-            Column {
-                if (i == firstSuggestion) Text("Sugerencias de la radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            val dragging = dragKey == item.key
+            Column(
+                (if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; shadowElevation = 16f; scaleX = 1.01f; scaleY = 1.01f }
+                else Modifier.animateItem())
+                    .then(if (!Player.stationsMode) Modifier.pointerInput(item.key) {
+                        // Hacer clic y arrastrar mueve el tema; un clic sin mover lo reproduce.
+                        detectDragGestures(
+                            onDragStart = { items = Player.queue; dragOffset = 0f; dragKey = item.key },
+                            onDrag = { change, amount -> change.consume(); onDrag(amount.y) },
+                            onDragEnd = {
+                                val from = Player.queue.indexOfFirst { it.key == item.key }
+                                val to = items.indexOfFirst { it.key == item.key }
+                                dragKey = null; dragOffset = 0f
+                                if (from >= 0 && to >= 0) Player.move(from, to)
+                            },
+                            onDragCancel = { dragKey = null; dragOffset = 0f },
+                        )
+                    } else Modifier)
+            ) {
+                if (i == firstSuggestion && dragKey == null) Text("Sugerencias de la radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
-                SongRow(item.song.thumb, item.song.title, item.song.artist + if (item.suggestion) " · Sugerencia" else "", i == Player.index, onClick = { Player.playAt(i) }) {
-                    if (i != Player.index) IconButton(onClick = { Player.remove(i) }) { Icon(Icons.Default.Close, "Quitar", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                val idx = Player.queue.indexOfFirst { it.key == item.key }
+                SongRow(item.song.thumb, item.song.title, item.song.artist + if (item.suggestion) " · Sugerencia" else "",
+                    idx == Player.index || dragging, onClick = { if (idx >= 0) Player.playAt(idx) }) {
+                    if (item.station == null) IconButton(onClick = { Dialogs.addTo = item.song }) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Agregar a una playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (idx != Player.index) IconButton(onClick = { Player.remove(idx) }) { Icon(Icons.Default.Close, "Quitar", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
@@ -354,13 +411,18 @@ private fun PlaylistsTab() {
     var official by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var open by remember { mutableStateOf<Playlist?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(Dialogs.playlistsVersion) {
         withContext(Dispatchers.IO) {
             runCatching { mine = Nube.listMine(); official = Nube.listOfficial() }.onFailure { error = "No se pudieron cargar las playlists. Revisá la conexión." }
         }
     }
     val p = open
-    if (p != null) { PlaylistDetail(p) { open = null }; return }
+    if (p != null) {
+        // Si se cambió (nombre, temas), se muestra la versión nueva.
+        val fresh = (mine.orEmpty() + official).firstOrNull { it.id == p.id } ?: p
+        PlaylistDetail(fresh) { open = null }
+        return
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         error?.let { e -> item { Text(e, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) } }
         if (mine == null && error == null) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
@@ -388,23 +450,76 @@ private fun PlaylistRow(p: Playlist, onClick: () -> Unit) {
 
 @Composable
 private fun PlaylistDetail(p: Playlist, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val isOwner = !p.official && p.owner == Nube.userId
+    val canEdit = !p.official && (isOwner || Nube.userId in p.editors)
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    fun update(block: () -> Unit, okText: String) = scope.launch {
+        val ok = withContext(Dispatchers.IO) { runCatching { block() }.isSuccess }
+        Toast.show(if (ok) okText else "No se pudo. Revisá la conexión.")
+        Dialogs.playlistsVersion++
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver", tint = MaterialTheme.colorScheme.onBackground) }
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                    Text("${p.songs.size} canciones", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${p.songs.size} canciones" + (if (p.author.isNotBlank() && !p.official) " · de ${p.author}" else "") +
+                        (if (p.members.size > 1) " · compartida" else ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button(onClick = { Player.playList(p.name, p.songs) }, enabled = p.songs.isNotEmpty()) { Icon(Icons.Default.PlayArrow, null); Text(" Reproducir") }
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { Player.playList(p.name, p.songs, shuffled = true) }, enabled = p.songs.isNotEmpty()) { Icon(Icons.Default.Shuffle, null); Text(" Aleatorio") }
+                Spacer(Modifier.width(4.dp))
+                if (isOwner) {
+                    IconButton(onClick = { Dialogs.share = p }) { Icon(Icons.Default.PersonAdd, "Compartir", tint = MaterialTheme.colorScheme.onBackground) }
+                    IconButton(onClick = { renaming = true }) { Icon(Icons.Default.Edit, "Cambiar nombre", tint = MaterialTheme.colorScheme.onBackground) }
+                    IconButton(onClick = { deleting = true }) { Icon(Icons.Default.Delete, "Borrar playlist", tint = MaterialTheme.colorScheme.onBackground) }
+                } else {
+                    // De Alfa Music o de otra persona: se puede guardar una copia propia.
+                    IconButton(onClick = {
+                        update({ Nube.save(Playlist("", p.name, Acceso.name, 0, p.songs)) }, "Copia guardada en «Mis playlists»")
+                    }) { Icon(Icons.Default.ContentCopy, "Guardar una copia para mí", tint = MaterialTheme.colorScheme.onBackground) }
+                    if (!p.official) IconButton(onClick = {
+                        update({ Nube.setAccess(p.id, p.members - Nube.userId, p.editors - Nube.userId) }, "Quitada de tu lista")
+                        onBack()
+                    }) { Icon(Icons.AutoMirrored.Filled.ExitToApp, "Quitar de mi lista", tint = MaterialTheme.colorScheme.onBackground) }
+                }
             }
         }
         itemsIndexed(p.songs) { i, s ->
-            SongRow(s.thumb, s.title, s.artist, Player.current?.song?.id == s.id, onClick = { Player.playList(p.name, p.songs, start = i) })
+            SongRow(s.thumb, s.title, s.artist, Player.current?.song?.id == s.id, onClick = { Player.playList(p.name, p.songs, start = i) }) {
+                IconButton(onClick = { Dialogs.addTo = s }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Agregar a otra playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (canEdit) IconButton(onClick = {
+                    update({ val f = Nube.get(p.id) ?: p; Nube.save(f.copy(songs = f.songs.filterIndexed { k, x -> !(x.id == s.id && (f.songs.size != p.songs.size || k == i)) })) },
+                        "Quitada de «${p.name}»")
+                }) { Icon(Icons.Default.Close, "Sacar de la playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
         }
     }
+    if (renaming) {
+        var name by remember { mutableStateOf(p.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Cambiar el nombre") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                renaming = false
+                update({ val f = Nube.get(p.id) ?: p; Nube.save(f.copy(name = name.trim())) }, "Nombre cambiado")
+            }) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancelar") } },
+        )
+    }
+    if (deleting) AlertDialog(
+        onDismissRequest = { deleting = false },
+        title = { Text("¿Borrar «${p.name}»?") },
+        text = { Text(if (p.members.size > 1) "Está compartida: también desaparece para los demás." else "No se puede deshacer.") },
+        confirmButton = { TextButton(onClick = { deleting = false; update({ Nube.delete(p.id) }, "Playlist borrada"); onBack() }) { Text("Borrar") } },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancelar") } },
+    )
 }
 
 @Composable
@@ -439,7 +554,19 @@ private fun SaveQueueDialog(onDismiss: () -> Unit) {
 private fun RadiosTab() {
     var list by remember { mutableStateOf<List<Station>?>(null) }
     LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { Stations.all() } }
-    val l = list ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    val all = list ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    var band by remember { mutableStateOf("") } // "" todas, "AM"/"FM" Uruguay, "AR" Argentina
+    val l = when (band) {
+        "" -> all
+        "AR" -> all.filter { it.country == "AR" }
+        else -> all.filter { it.band == band && it.country == "UY" }
+    }
+    Column(Modifier.fillMaxSize()) {
+    Row(Modifier.padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("" to "Todas", "AM" to "AM", "FM" to "FM", "AR" to "AR").forEach { (v, t) ->
+            FilterChip(selected = band == v, onClick = { band = v }, label = { Text(t) })
+        }
+    }
     LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.fillMaxSize().padding(8.dp)) {
         items(l, key = { it.id }) { st ->
             val playing = Player.current?.station?.id == st.id
@@ -457,6 +584,7 @@ private fun RadiosTab() {
                 }
             }
         }
+    }
     }
 }
 
@@ -506,6 +634,14 @@ private fun PlayerBar(onOpen: () -> Unit) {
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 var vol by remember { mutableFloatStateOf(Player.volume) }
+                if (item.station == null) {
+                    IconButton(onClick = { Dialogs.addTo = item.song }) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Agregar a una playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (Nube.enabled) IconButton(onClick = { Dialogs.dedicate = item.song }) {
+                        Icon(Icons.Default.CardGiftcard, "Dedicar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 IconButton(onClick = { Fx.open = true }) {
                     Icon(Icons.Default.AutoAwesome, "Efectos", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

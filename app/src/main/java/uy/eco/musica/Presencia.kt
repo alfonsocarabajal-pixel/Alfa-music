@@ -67,7 +67,7 @@ object Presences {
 /** Texto para el administrador (Invitaciones). */
 internal fun presenceLine(p: Presence?): String? {
     p ?: return null
-    val where = if (p.device == "tele") " (en la tele)" else ""
+    val where = when (p.device) { "tele" -> " (en la tele)"; "compu" -> " (en la compu)"; else -> "" }
     val mins = ((System.currentTimeMillis() - p.updated) / 60_000).toInt()
     return when {
         p.live -> "🟢 Usando la app ahora$where"

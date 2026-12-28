@@ -18,6 +18,8 @@ fun main() {
     Thread({ runCatching { Motor.impl } }, "motor").apply { isDaemon = true }.start()
     // Se fija si hay una versión nueva de la app de PC (y la baja en segundo plano).
     PcUpdater.start()
+    // Cada minuto: «usando la app» (para el administrador) y dedicatorias nuevas.
+    Background.start()
     application {
         val state = rememberWindowState(size = DpSize(1100.dp, 760.dp))
         Window(

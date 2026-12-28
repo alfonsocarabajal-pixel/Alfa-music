@@ -15,7 +15,8 @@ import uy.eco.musica.api.Song
 import uy.eco.musica.motor.MotorImpl
 
 /** Una emisora de radio en vivo. */
-data class Station(val id: String, val name: String, val band: String, val frequency: String, val url: String, val logo: String?) {
+data class Station(val id: String, val name: String, val band: String, val frequency: String, val url: String, val logo: String?,
+                   val country: String = "UY") {
     val dial: String get() = listOf(band, frequency).filter { it.isNotBlank() }.joinToString(" ")
 }
 
@@ -35,15 +36,15 @@ object Stations {
     }
 
     private fun Station.toJson() = JSONObject().put("id", id).put("nombre", name).put("banda", band)
-        .put("frecuencia", frequency).put("url", url).put("logo", logo ?: "")
+        .put("frecuencia", frequency).put("url", url).put("logo", logo ?: "").put("pais", country)
 
     fun parse(text: String): List<Station> = runCatching {
         val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Station(o.getString("id"), o.getString("nombre"), o.optString("banda", "FM"), o.optString("frecuencia"),
-                o.getString("url"), o.optString("logo").ifBlank { null })
-        }.sortedWith(compareBy({ it.band }, { it.frequency.toDoubleOrNull() ?: Double.MAX_VALUE }, { it.name }))
+                o.getString("url"), o.optString("logo").ifBlank { null }, o.optString("pais", "UY").ifBlank { "UY" })
+        }.sortedWith(compareBy({ it.country != "UY" }, { it.band }, { it.frequency.toDoubleOrNull() ?: Double.MAX_VALUE }, { it.name }))
     }.getOrDefault(emptyList())
 }
 
@@ -204,6 +205,15 @@ object Player {
     fun seek(ms: Long) {
         if (current?.station != null) return
         if (!playing && !engine.paused) start(ms) else engine.seek(ms)
+    }
+
+    /** Mueve un tema de la cola (arrastrándolo). El que suena sigue sonando. */
+    fun move(from: Int, to: Int) {
+        if (from == to || from !in queue.indices || to !in queue.indices) return
+        val playingKey = current?.key
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
+        index = queue.indexOfFirst { it.key == playingKey }
+        save()
     }
 
     fun toggleShuffle() {
