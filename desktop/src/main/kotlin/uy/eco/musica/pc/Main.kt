@@ -16,7 +16,8 @@ import androidx.compose.ui.window.rememberWindowState
 fun main(args: Array<String>) {
     // La compilación abre la app así para revisar que el instalador tenga todo lo que hace falta.
     if (args.firstOrNull() == "--autoprueba") {
-        AutoPrueba.run(java.io.File(args.getOrElse(1) { "autoprueba.txt" }))
+        val out = java.io.File(args.getOrElse(1) { "autoprueba.txt" })
+        runCatching { AutoPrueba.run(out) }.onFailure { out.writeText("FALLA   arranque: ${it.stackTraceToString().take(3000)}\nRESULTADO: FALLA\n") }
         kotlin.system.exitProcess(0)
     }
     // Arranca el motor de YouTube en segundo plano (así la primera búsqueda es rápida).

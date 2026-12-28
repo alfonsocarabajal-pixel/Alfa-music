@@ -66,14 +66,12 @@ jobs:
         shell: pwsh
         timeout-minutes: 6
         run: |
-          # Con el Java recortado que va adentro del instalador (así se nota si falta alguna parte).
-          $javaFile = Get-ChildItem "desktop/build/compose" -Recurse -Filter "java.exe" | Where-Object { $_.FullName -like "*\runtime\bin\java.exe" } | Select-Object -First 1
-          $root = $javaFile.Directory.Parent.Parent
-          $java = $javaFile.FullName
-          Write-Output "Java: $java"
-          $cp = (Get-ChildItem (Join-Path $root.FullName "app") -Filter "*.jar" | ForEach-Object { $_.FullName }) -join ";"
+          # Se abre la app ya armada (con el Java recortado que va en el instalador).
+          $exe = Get-ChildItem "desktop/build/compose/binaries/main/app" -Recurse -Filter "Alfa Music.exe" | Select-Object -First 1
+          Write-Output "App: $($exe.FullName)"
           $out = Join-Path $env:RUNNER_TEMP "autoprueba.txt"
-          & $java -Dfile.encoding=UTF-8 -cp $cp uy.eco.musica.pc.MainKt --autoprueba $out 2>&1 | Select-Object -Last 40
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--autoprueba", "`"$out`"" -Wait -PassThru
+          Write-Output "Terminó con código $($p.ExitCode)"
           if (-not (Test-Path $out)) { Write-Output "::error::La app no arrancó (no dejó el resultado de la autoprueba)"; exit 1 }
           Get-Content $out
           $app = (Get-ChildItem "desktop/build/compose/binaries/main/app" -Recurse | Measure-Object -Property Length -Sum).Sum / 1MB
