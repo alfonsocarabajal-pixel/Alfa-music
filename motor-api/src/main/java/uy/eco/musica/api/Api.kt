@@ -43,4 +43,20 @@ interface Motor {
 
     /** Canciones relacionadas, para la radio automática. */
     fun related(id: String): List<Song>
+
+    // ── Artistas y discos (YouTube Music) ──
+    // Devuelven mapas de texto (no clases nuevas) para que motores y apps de distintas
+    // versiones se entiendan. Los motores viejos no los tienen: la app avisa que se actualice.
+
+    /** Artistas: claves «id» (canal), «nombre», «foto». */
+    fun searchArtists(query: String): List<Map<String, String>> =
+        throw UnsupportedOperationException("El motor no sabe buscar artistas")
+
+    /** Discos de un artista: «id», «titulo», «tipo» (album / ep / single), «anio», «portada», «temas». */
+    fun artistAlbums(artistId: String): List<Map<String, String>> =
+        throw UnsupportedOperationException("El motor no sabe buscar discos")
+
+    /** Las canciones de un disco, en el orden original. */
+    fun albumSongs(albumId: String): List<Song> =
+        throw UnsupportedOperationException("El motor no sabe abrir discos")
 }

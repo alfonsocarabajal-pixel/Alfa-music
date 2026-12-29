@@ -289,7 +289,12 @@ internal fun ContinueRow(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
-                        if (r.isRadio) "Radio" else "Playlist",
+                        when {
+                            r.isRadio -> "Radio"
+                            r.id.startsWith(ArtistasState.PREFIX + "todo-") -> "Artista"
+                            r.id.startsWith(ArtistasState.PREFIX) -> "Disco"
+                            else -> "Playlist"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

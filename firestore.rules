@@ -89,6 +89,19 @@ service cloud.firestore {
         && request.resource.data.participantes is list;
     }
     // Dedicatorias: un tema de una persona a otra, con unas palabras (las lee quien la recibe).
+    // Los artistas de cada persona (pestaña Artistas): un documento por persona y artista,
+    // con sus discos y canciones guardados como texto.
+    match /grupos/{{GRUPO}}/artistas/{id} {
+      allow read, delete: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['usuario', 'artista', 'nombre', 'foto', 'discos', 'actualizado'])
+        && request.resource.data.usuario is string && request.resource.data.usuario.size() <= 40
+        && request.resource.data.artista is string && request.resource.data.artista.size() <= 40
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 120
+        && request.resource.data.foto is string && request.resource.data.foto.size() <= 600
+        && request.resource.data.discos is string && request.resource.data.discos.size() <= 900000
+        && request.resource.data.actualizado is int
+        && id == request.resource.data.usuario + '_' + request.resource.data.artista;
+    }
     match /grupos/{{GRUPO}}/dedicatorias/{id} {
       allow read, delete: if true;
       allow create: if request.resource.data.keys().hasOnly(['de', 'deNombre', 'para', 'cancion', 'texto', 'creada'])

@@ -212,8 +212,11 @@ private fun MainScreen() {
                 TvButton()
                 IconButton(onClick = { showPrefs = true }) { Icon(Ico.Settings, "Preferencias", tint = MaterialTheme.colorScheme.onBackground) }
             }
-            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) {
-                listOf("Música", "Playlists", "Radios", "Karaoke").forEachIndexed { i, label ->
+            // Pestañas en el orden en que se ven (el número es el de cada una: 4 = Artistas).
+            val tabs = listOf(0 to "Música", 1 to "Playlists", 4 to "Artistas", 2 to "Radios", 3 to "Karaoke")
+            TabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground, divider = {}) {
+                tabs.forEach { (i, label) ->
                     Tab(selected = tab == i, onClick = { if (i == 0 && tab == 0) showResults = false; tab = i }, text = { Text(label) })
                 }
             }
@@ -222,6 +225,7 @@ private fun MainScreen() {
                     1 -> PlaylistsTab()
                     2 -> RadiosTab()
                     3 -> KaraokeTab()
+                    4 -> ArtistasTab()
                     else -> if (showResults || loading) ResultsList(loading, results, message, onBack = { showResults = false })
                     else Column(Modifier.fillMaxSize()) {
                         // Arriba: «Seguir escuchando», lo que pasa la radio y la música que quedó en pausa.

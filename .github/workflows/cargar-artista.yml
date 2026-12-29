@@ -1,0 +1,30 @@
+name: Cargar artista
+
+# Carga un artista con sus discos en la pestaña Artistas del administrador.
+# Uso: escribir el nombre en tools/artista.txt y subir a la rama «cargar-artista».
+on:
+  push:
+    branches: [cargar-artista]
+
+jobs:
+  cargar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q ytmusicapi google-auth requests
+      - name: Descifrar configuración
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          . "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          { echo "FS_PROJECT=$FS_PROJECT"; echo "FS_GROUP=$FS_GROUP"; echo "FS_ADMIN=$FS_ADMIN"; } >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/nube.env"
+      - name: Cargar
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: python tools/cargar_artista.py "$(head -1 tools/artista.txt)"

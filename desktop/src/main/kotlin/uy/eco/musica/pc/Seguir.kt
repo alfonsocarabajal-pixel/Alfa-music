@@ -85,6 +85,21 @@ fun ContinueRow() {
                             val all = Stations.all()
                             val i = all.indexOfFirst { it.id == r.id }
                             if (i >= 0) Player.playStations(all, i) else Toast.show("Esa radio ya no está")
+                        } else if (r.id.startsWith(Artistas.PREFIX) && loading == null) {
+                            // Un disco (o un artista entero) de la pestaña Artistas.
+                            loading = r.id
+                            scope.launch {
+                                if (!Artistas.loaded) Artistas.refresh()
+                                loading = null
+                                val key = r.id.removePrefix(Artistas.PREFIX)
+                                val a = Artistas.list.firstOrNull { a -> key == "todo-" + a.id || a.discos.any { it.id == key } }
+                                val d = a?.discos?.firstOrNull { it.id == key }
+                                when {
+                                    a != null && d != null -> Artistas.play(a, d)
+                                    a != null -> Artistas.playAll(a)
+                                    else -> Toast.show("Ese disco ya no está en tus artistas")
+                                }
+                            }
                         } else if (loading == null) {
                             loading = r.id
                             scope.launch {
@@ -107,7 +122,12 @@ fun ContinueRow() {
                         if (loading == r.id) CircularProgressIndicator()
                     }
                     Text(r.name, Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                    Text(if (r.isRadio) "Radio" else "Playlist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(when {
+                        r.isRadio -> "Radio"
+                        r.id.startsWith(Artistas.PREFIX + "todo-") -> "Artista"
+                        r.id.startsWith(Artistas.PREFIX) -> "Disco"
+                        else -> "Playlist"
+                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

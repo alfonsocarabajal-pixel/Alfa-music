@@ -127,6 +127,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     val onAdd: ((Song) -> Unit)? = if (Cloud.enabled) ({ addTarget = it }) else null
     var autoOpened by rememberSaveable { mutableStateOf(false) }
     val lists = remember { SharedLists() }
+    val artistas = remember { ArtistasState() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -135,6 +136,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var lastSearched by rememberSaveable { mutableStateOf("") }
     val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    // Abrir algo de «Seguir escuchando»: una playlist o un disco de la pestaña Artistas.
+    val openFromRecent: (String) -> Unit = { id ->
+        if (id.startsWith(ArtistasState.PREFIX)) { artistas.openAlbum = id.removePrefix(ArtistasState.PREFIX); tab = 5 }
+        else { tab = 1; openPlaylist = id }
+    }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
@@ -249,10 +255,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     BackHandler(enabled = tab == 1 && openPlaylist != null) { openPlaylist = null }
 
     // Las pestañas, en el orden en que se ven (también para deslizar el dedo entre ellas).
-    // 0 = Buscar, 1 = Playlists, 4 = Radios, 3 = Karaoke, 2 = Invitaciones (solo admin)
+    // 0 = Buscar, 1 = Playlists, 5 = Artistas, 4 = Radios, 3 = Karaoke, 2 = Invitaciones (solo admin)
     val tabs = buildList {
         add(0 to "Música")
         add(1 to "Playlists")
+        if (Cloud.enabled) add(5 to "Artistas")
         add(4 to "Radios")
         add(3 to "Karaoke")
         if (access.isAdmin && !Presences.isTv(context)) add(2 to "Invitaciones") // en la tele no se muestra
@@ -420,6 +427,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                     Box(Modifier.fillMaxSize()) {
                         when (tabs[page].first) {
                             2 -> InvitesScreen(access, notify)
+                            5 -> ArtistsScreen(artistas, ui, lists, onAdd, notify)
                             3 -> KaraokeScreen(ui)
                             4 -> RadiosScreen(ui, onIdentify = { identify = true })
                             1 -> {
@@ -436,13 +444,13 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
                             else -> when {
                                 showResults || loading -> SearchResults()
                                 // Con una radio sonando, Música sigue mostrando lo de streaming (en pausa).
-                                ui.stationsMode && ui.pausedMusic != null -> PausedMusicList(ui, onOpenPlaylist = { tab = 1; openPlaylist = it })
+                                ui.stationsMode && ui.pausedMusic != null -> PausedMusicList(ui, onOpenPlaylist = openFromRecent)
                                 ui.stationsMode -> RecentList(ui, recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() },
-                                    onOpenPlaylist = { tab = 1; openPlaylist = it })
+                                    onOpenPlaylist = openFromRecent)
                                 ui.queue.isNotEmpty() -> QueueList(ui, onSave = if (Cloud.enabled) ({ showSave = true }) else null, onAdd = onAdd,
-                                    onOpenPlaylist = { tab = 1; openPlaylist = it })
+                                    onOpenPlaylist = openFromRecent)
                                 else -> RecentList(ui, recent, onPick = { search(it) }, onClear = { RecentSearches.clear(context); recent = emptyList() },
-                                    onOpenPlaylist = { tab = 1; openPlaylist = it })
+                                    onOpenPlaylist = openFromRecent)
                             }
                         }
                     }
