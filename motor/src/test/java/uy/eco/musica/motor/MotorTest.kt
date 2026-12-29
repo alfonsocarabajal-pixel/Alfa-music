@@ -35,6 +35,7 @@ class MotorTest {
     fun discosDeUnArtista() {
         val artist = motor.searchArtists("The Offspring").first()
         assertTrue("no encontró al artista: $artist", artist["nombre"].orEmpty().contains("Offspring", true))
+        Discos.debugEndpoints(artist.getValue("id")).forEach { println("Enlace: $it") }
         val albums = motor.artistAlbums(artist.getValue("id"))
         println("Discos: " + albums.joinToString { "${it["titulo"]} (${it["tipo"]} ${it["anio"]})" })
         assertTrue("trajo pocos discos: ${albums.size}", albums.count { it["tipo"] == "album" } >= 8)

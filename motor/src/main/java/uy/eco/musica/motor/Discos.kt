@@ -37,11 +37,7 @@ internal object Discos {
         collectAlbums(page, found)
         // «Ver todo» de Álbumes y de Sencillos/EP: la discografía completa (si tiene muchos).
         val more = mutableListOf<Pair<String, String?>>()
-        walk(page) { o ->
-            val ep = o.obj("browseEndpoint")
-            val id = ep.str("browseId")
-            if (id.startsWith("MPAD")) more += id to ep.str("params").ifBlank { null }
-        }
+        more += moreEndpoints(page, artistId)
         more.distinct().take(4).forEach { (id, params) ->
             runCatching { collectAlbums(browse(id, params), found) }
         }
@@ -67,6 +63,29 @@ internal object Discos {
         }
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { MotorImpl.songOf(it) }
             .map { it.copy(artist = it.artist.removeSuffix(" - Topic").removeSuffix(" – Topic")) }
+    }
+
+    /** Los «Ver todo» de la página del artista (discos y sencillos), con sus parámetros. */
+    internal fun moreEndpoints(page: Map<String, Any?>, artistId: String): List<Pair<String, String?>> {
+        val out = mutableListOf<Pair<String, String?>>()
+        walk(page) { o ->
+            val ep = o.obj("browseEndpoint")
+            val id = ep.str("browseId")
+            val params = ep.str("params")
+            if (id.startsWith("MPAD") || (id == artistId && params.isNotBlank())) out += id to params.ifBlank { null }
+        }
+        return out.distinct()
+    }
+
+    /** Para las pruebas: todos los enlaces internos de la página del artista. */
+    internal fun debugEndpoints(artistId: String): List<String> {
+        val out = mutableListOf<String>()
+        walk(browse(artistId, null)) { o ->
+            val ep = o.obj("browseEndpoint")
+            if (ep.isNotEmpty()) out += ep.str("browseId") + " · " + ep.str("params").take(30) + " · " +
+                ep.obj("browseEndpointContextSupportedConfigs").obj("browseEndpointContextMusicConfig").str("pageType")
+        }
+        return out.distinct()
     }
 
     // ── Interno ──

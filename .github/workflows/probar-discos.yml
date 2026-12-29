@@ -11,4 +11,4 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
       - run: |
-          ./gradlew :motor:test -PprobarMotor --tests '*discosDeUnArtista*' -i 2>&1 | grep -E "Discos:|: |FAILED|Exception|Assertion|PASSED|tests completed" | grep -v "^\s*at " | tail -40
+          ./gradlew :motor:test -PprobarMotor --tests '*discosDeUnArtista*' -i 2>&1 | grep -E "Discos:|Enlace|: |FAILED|Exception|Assertion|PASSED|tests completed" | grep -v "^\s*at " | tail -40
