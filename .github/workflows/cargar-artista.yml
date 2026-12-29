@@ -2,9 +2,10 @@ name: Cargar artista
 
 # Carga un artista con sus discos en la pestaña Artistas del administrador.
 # Uso: escribir el nombre en tools/artista.txt y subir a la rama «cargar-artista».
+# Con la rama «compartir-artista» se copia ese artista (ya cargado) a todas las personas.
 on:
   push:
-    branches: [cargar-artista]
+    branches: [cargar-artista, compartir-artista]
 
 jobs:
   cargar:
@@ -27,4 +28,9 @@ jobs:
       - name: Cargar
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
-        run: python tools/cargar_artista.py "$(head -1 tools/artista.txt)"
+        run: |
+          if [ "${{ github.ref_name }}" = "compartir-artista" ]; then
+            python tools/compartir_artista.py "$(head -1 tools/artista.txt)"
+          else
+            python tools/cargar_artista.py "$(head -1 tools/artista.txt)"
+          fi
