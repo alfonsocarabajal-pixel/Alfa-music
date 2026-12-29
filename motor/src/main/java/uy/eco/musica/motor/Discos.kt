@@ -1,9 +1,5 @@
 package uy.eco.musica.motor
 
-import com.grack.nanojson.JsonArray
-import com.grack.nanojson.JsonObject
-import com.grack.nanojson.JsonParser
-import com.grack.nanojson.JsonWriter
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
@@ -42,9 +38,9 @@ internal object Discos {
         // «Ver todo» de Álbumes y de Sencillos/EP: la discografía completa (si tiene muchos).
         val more = mutableListOf<Pair<String, String?>>()
         walk(page) { o ->
-            val ep = o.getObject("browseEndpoint")
-            val id = ep.getString("browseId", "")
-            if (id.startsWith("MPAD")) more += id to ep.getString("params", null)
+            val ep = o.obj("browseEndpoint")
+            val id = ep.str("browseId")
+            if (id.startsWith("MPAD")) more += id to ep.str("params").ifBlank { null }
         }
         more.distinct().take(4).forEach { (id, params) ->
             runCatching { collectAlbums(browse(id, params), found) }
@@ -56,7 +52,7 @@ internal object Discos {
         val id = albumId.trim()
         // El disco es una lista de YouTube (OLAK5uy_…): se pide su número a YouTube Music.
         val listId = if (id.startsWith("OLAK")) id else {
-            val text = JsonWriter.string(browse(id, null))
+            val text = browseText(id, null)
             Regex("OLAK5uy_[A-Za-z0-9_-]+").find(text)?.value ?: throw IOException("No se encontró la lista del disco")
         }
         val yt = ServiceList.YouTube
@@ -75,15 +71,15 @@ internal object Discos {
 
     // ── Interno ──
 
-    private fun collectAlbums(page: JsonObject, out: MutableMap<String, Map<String, String>>) {
+    private fun collectAlbums(page: Map<String, Any?>, out: MutableMap<String, Map<String, String>>) {
         walk(page) { o ->
-            val r = o.getObject("musicTwoRowItemRenderer")
+            val r = o.obj("musicTwoRowItemRenderer")
             if (r.isEmpty()) return@walk
-            val browseId = r.getObject("navigationEndpoint").getObject("browseEndpoint").getString("browseId", "")
+            val browseId = r.obj("navigationEndpoint").obj("browseEndpoint").str("browseId")
             if (!browseId.startsWith("MPREb")) return@walk
             if (browseId in out) return@walk
-            val title = runs(r.getObject("title"))
-            val subtitle = runs(r.getObject("subtitle"))
+            val title = runs(r.obj("title"))
+            val subtitle = runs(r.obj("subtitle"))
             val low = subtitle.lowercase()
             val type = when {
                 Regex("\\bep\\b").containsMatchIn(low) -> "ep"
@@ -91,8 +87,8 @@ internal object Discos {
                 else -> "album"
             }
             val year = Regex("\\b(19|20)\\d{2}\\b").find(subtitle)?.value ?: ""
-            val thumbs = r.getObject("thumbnailRenderer").getObject("musicThumbnailRenderer").getObject("thumbnail").getArray("thumbnails")
-            val art = (0 until thumbs.size).map { thumbs.getObject(it) }.maxByOrNull { it.getInt("width", 0) }?.getString("url", "") ?: ""
+            val art = r.obj("thumbnailRenderer").obj("musicThumbnailRenderer").obj("thumbnail").arr("thumbnails")
+                .mapNotNull { it as? Map<*, *> }.maxByOrNull { (it["width"] as? Number)?.toInt() ?: 0 }?.get("url") as? String ?: ""
             if (title.isNotBlank()) out[browseId] = mapOf(
                 "id" to browseId, "titulo" to title, "tipo" to type, "anio" to year, "portada" to bigger(art), "detalle" to subtitle,
             )
@@ -102,35 +98,34 @@ internal object Discos {
     /** Las portadas vienen chiquitas (=w226-h226): se piden de 544. */
     private fun bigger(url: String) = url.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
 
-    private fun runs(o: JsonObject): String {
-        val r = o.getArray("runs")
-        return (0 until r.size).joinToString("") { r.getObject(it).getString("text", "") }.trim()
-    }
+    private fun runs(o: Map<String, Any?>): String =
+        o.arr("runs").joinToString("") { ((it as? Map<*, *>)?.get("text") as? String).orEmpty() }.trim()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.obj(k: String): Map<String, Any?> = (this[k] as? Map<String, Any?>) ?: emptyMap()
+    private fun Map<String, Any?>.arr(k: String): List<Any?> = (this[k] as? List<Any?>) ?: emptyList()
+    private fun Map<String, Any?>.str(k: String): String = (this[k] as? String).orEmpty()
 
     /** Recorre toda la respuesta (la forma de la página cambia seguido; así no depende del lugar exacto). */
-    private fun walk(node: Any?, visit: (JsonObject) -> Unit) {
+    @Suppress("UNCHECKED_CAST")
+    private fun walk(node: Any?, visit: (Map<String, Any?>) -> Unit) {
         when (node) {
-            is JsonObject -> { visit(node); node.values.forEach { walk(it, visit) } }
-            is JsonArray -> node.forEach { walk(it, visit) }
+            is Map<*, *> -> { visit(node as Map<String, Any?>); node.values.forEach { walk(it, visit) } }
+            is List<*> -> node.forEach { walk(it, visit) }
         }
     }
 
-    private fun browse(browseId: String, params: String?): JsonObject {
+    @Suppress("UNCHECKED_CAST")
+    private fun browse(browseId: String, params: String?): Map<String, Any?> =
+        Json.parse(browseText(browseId, params)) as? Map<String, Any?> ?: emptyMap()
+
+    private fun browseText(browseId: String, params: String?): String {
         val loc = NewPipe.getPreferredLocalization()
         val country = NewPipe.getPreferredContentCountry().countryCode
         val version = clientVersion()
-        val body = JsonObject().apply {
-            put("context", JsonObject().apply {
-                put("client", JsonObject().apply {
-                    put("clientName", "WEB_REMIX")
-                    put("clientVersion", version)
-                    put("hl", loc.languageCode)
-                    put("gl", country)
-                })
-            })
-            put("browseId", browseId)
-            if (params != null) put("params", params)
-        }
+        val body = "{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":${Json.quote(version)}," +
+            "\"hl\":${Json.quote(loc.languageCode)},\"gl\":${Json.quote(country)}}},\"browseId\":${Json.quote(browseId)}" +
+            (if (params != null) ",\"params\":${Json.quote(params)}" else "") + "}"
         val headers = mapOf(
             "Content-Type" to listOf("application/json"),
             "Origin" to listOf("https://music.youtube.com"),
@@ -138,9 +133,9 @@ internal object Discos {
             "X-YouTube-Client-Name" to listOf("67"),
             "X-YouTube-Client-Version" to listOf(version),
         )
-        val res = NewPipe.getDownloader().post(BROWSE, headers, JsonWriter.string(body).toByteArray(Charsets.UTF_8))
+        val res = NewPipe.getDownloader().post(BROWSE, headers, body.toByteArray(Charsets.UTF_8))
         if (res.responseCode() !in 200..299) throw IOException("YouTube Music respondió ${res.responseCode()}")
-        return JsonParser.`object`().from(res.responseBody())
+        return res.responseBody()
     }
 
     /** La versión de YouTube Music que usa el extractor (si cambia de nombre, una fija). */
@@ -148,4 +143,84 @@ internal object Discos {
         val helper = Class.forName("org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper")
         helper.getMethod("getYoutubeMusicClientVersion").invoke(null) as String
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: FALLBACK_VERSION
+}
+
+/** Un lector de JSON chiquito (el motor no trae librerías propias de JSON). */
+internal object Json {
+    fun quote(s: String): String = buildString {
+        append('"')
+        s.forEach { c ->
+            when {
+                c == '"' -> append("\\\"")
+                c == '\\' -> append("\\\\")
+                c < ' ' -> append("\\u%04x".format(c.code))
+                else -> append(c)
+            }
+        }
+        append('"')
+    }
+
+    fun parse(text: String): Any? = Reader(text).run { val v = value(); v }
+
+    private class Reader(val s: String) {
+        var i = 0
+        fun ws() { while (i < s.length && s[i].isWhitespace()) i++ }
+        fun value(): Any? {
+            ws()
+            return when (s[i]) {
+                '{' -> obj()
+                '[' -> arr()
+                '"' -> str()
+                't' -> { i += 4; true }
+                'f' -> { i += 5; false }
+                'n' -> { i += 4; null }
+                else -> num()
+            }
+        }
+        fun obj(): Map<String, Any?> {
+            val m = LinkedHashMap<String, Any?>()
+            i++; ws()
+            if (s[i] == '}') { i++; return m }
+            while (true) {
+                ws(); val k = str(); ws(); i++ // ':'
+                m[k] = value(); ws()
+                if (s[i++] == '}') return m
+            }
+        }
+        fun arr(): List<Any?> {
+            val l = ArrayList<Any?>()
+            i++; ws()
+            if (s[i] == ']') { i++; return l }
+            while (true) {
+                l += value(); ws()
+                if (s[i++] == ']') return l
+            }
+        }
+        fun str(): String {
+            val b = StringBuilder()
+            i++ // comilla
+            while (true) {
+                val c = s[i++]
+                when (c) {
+                    '"' -> return b.toString()
+                    '\\' -> when (val e = s[i++]) {
+                        'n' -> b.append('\n')
+                        't' -> b.append('\t')
+                        'r' -> b.append('\r')
+                        'b' -> b.append('\b')
+                        'f' -> b.append('\u000c')
+                        'u' -> { b.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4 }
+                        else -> b.append(e)
+                    }
+                    else -> b.append(c)
+                }
+            }
+        }
+        fun num(): Number {
+            val start = i
+            while (i < s.length && (s[i].isDigit() || s[i] in "+-.eE")) i++
+            val t = s.substring(start, i)
+            return t.toLongOrNull() ?: t.toDouble()
+        }
+    }
 }
