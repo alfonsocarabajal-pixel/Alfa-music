@@ -121,10 +121,25 @@ object Updater {
      * Descarga el APK al almacenamiento interno de la app. [onProgress] recibe de 0 a 1.
      * Bloquea: llamar fuera del hilo principal. Devuelve el archivo descargado.
      */
-    fun download(context: Context, release: Release, onProgress: (Float) -> Unit): File {
+    /** Una sola descarga a la vez (la automática y la del cartel no se pisan). */
+    private val lock = Any()
+
+    /** El APK está entero y es de la versión que dice ser. */
+    private fun valid(context: Context, file: File, version: Int): Boolean = runCatching {
+        if (!file.exists() || file.length() < 100_000) return false
+        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) ?: return false
+        @Suppress("DEPRECATION")
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode.toInt() else info.versionCode
+        info.packageName == context.packageName && code == version
+    }.getOrDefault(false)
+
+    fun download(context: Context, release: Release, onProgress: (Float) -> Unit): File = synchronized(lock) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() } // descargas viejas
         val file = File(dir, "AlfaMusic-${release.version}.apk")
+        // Si ya se bajó entera (por ejemplo, sola en segundo plano), no se baja de nuevo.
+        if (valid(context, file, release.version)) { onProgress(1f); return file }
+        dir.listFiles()?.forEach { it.delete() } // descargas viejas o a medias
+        val part = File(dir, "AlfaMusic-${release.version}.part")
         val conn = URL(release.apkUrl).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000
@@ -134,7 +149,7 @@ object Updater {
             val total = conn.contentLengthLong
             var done = 0L
             conn.inputStream.use { input ->
-                file.outputStream().use { out ->
+                part.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf)
@@ -146,7 +161,10 @@ object Updater {
                 }
             }
             if (total > 0 && done != total) throw IOException("La descarga quedó incompleta")
+            if (!part.renameTo(file)) throw IOException("No se pudo guardar la descarga")
+            if (!valid(context, file, release.version)) throw IOException("El archivo descargado no es la versión ${release.version}")
         } catch (e: Exception) {
+            part.delete()
             file.delete()
             throw e
         } finally {
@@ -174,17 +192,22 @@ object Updater {
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("actualizacion", Context.MODE_PRIVATE)
 
     /** La actualización ya descargada y lista para instalar (null si no hay). */
-    fun ready(context: Context): Pair<Release, File>? {
+    fun ready(context: Context, version: Int? = null): Pair<Release, File>? {
         val p = prefs(context)
         val v = p.getInt("version", 0)
         val f = File(p.getString("archivo", "").orEmpty())
-        return if (v > BuildConfig.VERSION_CODE && f.exists()) Release(v, "") to f else null
+        if (v <= BuildConfig.VERSION_CODE || (version != null && v != version)) return null
+        return if (valid(context, f, v)) Release(v, "") to f else null
     }
 
-    /** Descarga en segundo plano la versión nueva, si hay. Bloquea. */
+    /**
+     * Descarga en segundo plano la versión nueva, si hay. Bloquea.
+     * Siempre la ÚLTIMA: si había una descargada de antes y salió otra, se baja la nueva
+     * (antes se instalaba la vieja y después volvía a aparecer el cartel).
+     */
     fun prepare(context: Context): Pair<Release, File>? {
-        ready(context)?.let { return it }
-        val r = check() ?: return null
+        val r = check() ?: return ready(context)
+        ready(context, r.version)?.let { return it }
         val f = download(context, r) {}
         prefs(context).edit().putInt("version", r.version).putString("archivo", f.absolutePath).apply()
         return r to f

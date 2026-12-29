@@ -70,8 +70,7 @@ object PcUpdater {
     private fun ui(block: () -> Unit) = javax.swing.SwingUtilities.invokeLater(block)
 
     private fun check() {
-        if (ready != null) return
-        ui { status = "Buscando…" }
+        ui { if (ready == null) status = "Buscando…" }
         val conn = URL("https://api.github.com/repos/$REPO/releases?per_page=30").openConnection() as HttpURLConnection
         val arr = try {
             conn.connectTimeout = 15_000
@@ -95,6 +94,8 @@ object PcUpdater {
             if (n > Config.BUILD && (best == null || n > best.first)) best = Triple(n, url, asset.optLong("size"))
         }
         val (n, url, size) = best ?: run { ui { status = "Tenés la última versión (1.0.${Config.BUILD})" }; return }
+        // Ya está lista la última: nada que hacer. Si salió otra más nueva, se baja esa (siempre la última).
+        if ((ready?.build ?: 0) >= n) return
         val dir = File(System.getProperty("java.io.tmpdir"), "AlfaMusic").apply { mkdirs() }
         val file = File(dir, "AlfaMusic-PC-$n.msi")
         // Si quedó a medio bajar (o de otro tamaño), se baja de nuevo.

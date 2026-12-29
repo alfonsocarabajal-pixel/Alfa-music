@@ -507,8 +507,8 @@ private fun UpdateBanner() {
         note = null
         progress = 0f
         scope.launch {
-            // Si ya se descargó sola en segundo plano, se instala enseguida.
-            val file = Updater.ready(context)?.second ?: withContext(Dispatchers.IO) {
+            // Si ya se descargó sola en segundo plano (y es esta misma versión), se instala enseguida.
+            val file = Updater.ready(context, r.version)?.second ?: withContext(Dispatchers.IO) {
                 runCatching { Updater.download(context, r) { p -> progress = p } }
                     .onFailure { ErrorLog.report("Actualizar", "Descarga v${r.version} · ${ErrorLog.describe(it)}") }
                     .getOrNull()
