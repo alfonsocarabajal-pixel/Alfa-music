@@ -13,6 +13,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
 /** Alfa Music para Windows. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     // La compilación abre la app así para revisar que el instalador tenga todo lo que hace falta.
     if (args.firstOrNull() == "--autoprueba") {
@@ -34,6 +35,13 @@ fun main(args: Array<String>) {
     OnAir.start()
     application {
         val state = rememberWindowState(size = DpSize(1100.dp, 760.dp))
+        // Si algo falla, no se cierra la app: queda anotado y se avisa abajo.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.window.LocalWindowExceptionHandlerFactory provides
+                androidx.compose.ui.window.WindowExceptionHandlerFactory { _ ->
+                    androidx.compose.ui.window.WindowExceptionHandler { e -> Fallas.report(e) }
+                },
+        ) {
         Window(
             onCloseRequest = { Player.engine.stop(); Tele.disconnect(); exitApplication() },
             state = state,
@@ -56,6 +64,7 @@ fun main(args: Array<String>) {
             },
         ) {
             App()
+        }
         }
     }
 }
