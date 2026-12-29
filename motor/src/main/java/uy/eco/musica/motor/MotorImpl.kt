@@ -87,28 +87,38 @@ class MotorImpl : Motor {
             .mapNotNull { it.toSong() }
     }.getOrDefault(emptyList())
 
-    private fun StreamInfoItem.toSong(): Song? {
-        val id = videoId(url) ?: return null
-        return Song(
-            id = id,
-            title = name ?: return null,
-            artist = uploaderName.orEmpty(),
-            durationSec = duration,
-            thumb = pickImage(thumbnails, small = true),
-            art = pickImage(thumbnails, small = false),
-        )
+    override fun searchArtists(query: String): List<Map<String, String>> = Discos.searchArtists(query)
+
+    override fun artistAlbums(artistId: String): List<Map<String, String>> = Discos.artistAlbums(artistId)
+
+    override fun albumSongs(albumId: String): List<Song> = Discos.albumSongs(albumId)
+
+    private fun StreamInfoItem.toSong(): Song? = songOf(this)
+
+    companion object {
+        internal fun songOf(item: StreamInfoItem): Song? {
+            val id = videoId(item.url) ?: return null
+            return Song(
+                id = id,
+                title = item.name ?: return null,
+                artist = item.uploaderName.orEmpty(),
+                durationSec = item.duration,
+                thumb = pickImage(item.thumbnails, small = true),
+                art = pickImage(item.thumbnails, small = false),
+            )
+        }
+
+        private fun pickImage(images: List<Image>, small: Boolean): String? {
+            if (images.isEmpty()) return null
+            val sorted = images.sortedBy { it.height }
+            return if (small) (sorted.firstOrNull { it.height >= 120 } ?: sorted.last()).url
+            else sorted.last().url
+        }
+
+        private val idRegex = Regex("(?:[?&]v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{11})")
+
+        private fun videoId(url: String): String? = idRegex.find(url)?.groupValues?.get(1)
     }
-
-    private fun pickImage(images: List<Image>, small: Boolean): String? {
-        if (images.isEmpty()) return null
-        val sorted = images.sortedBy { it.height }
-        return if (small) (sorted.firstOrNull { it.height >= 120 } ?: sorted.last()).url
-        else sorted.last().url
-    }
-
-    private val idRegex = Regex("(?:[?&]v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{11})")
-
-    private fun videoId(url: String): String? = idRegex.find(url)?.groupValues?.get(1)
 
     /**
      * YouTube exige que el reproductor se identifique igual que el cliente con el que se

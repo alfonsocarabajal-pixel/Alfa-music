@@ -1,0 +1,13 @@
+name: Probar discos (temporal)
+on:
+  push:
+    branches: [probar-discos]
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :motor:test -PprobarMotor --tests '*discosDeUnArtista*' -i 2>&1 | grep -E "Discos:|: |FAILED|Exception|Assertion|PASSED|tests completed" | grep -v "^\s*at " | tail -40

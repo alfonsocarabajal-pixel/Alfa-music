@@ -30,4 +30,17 @@ class MotorTest {
     fun sugiere() {
         assertTrue(motor.suggestions("bad bun").isNotEmpty())
     }
+
+    @Test
+    fun discosDeUnArtista() {
+        val artist = motor.searchArtists("The Offspring").first()
+        assertTrue("no encontró al artista: $artist", artist["nombre"].orEmpty().contains("Offspring", true))
+        val albums = motor.artistAlbums(artist.getValue("id"))
+        println("Discos: " + albums.joinToString { "${it["titulo"]} (${it["tipo"]} ${it["anio"]})" })
+        assertTrue("trajo pocos discos: ${albums.size}", albums.count { it["tipo"] == "album" } >= 8)
+        val smash = albums.firstOrNull { it["titulo"].orEmpty().contains("Smash", true) } ?: albums.first()
+        val songs = motor.albumSongs(smash.getValue("id"))
+        println("${smash["titulo"]}: " + songs.joinToString { it.title })
+        assertTrue("el disco vino con ${songs.size} temas", songs.size >= 8)
+    }
 }
