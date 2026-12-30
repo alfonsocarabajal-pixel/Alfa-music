@@ -1,5 +1,7 @@
 package uy.eco.musica
 
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material3.Checkbox
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -24,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -229,31 +230,42 @@ class DedicationWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
     }
 }
 
-/** «Dedicar»: elegís a quién y escribís unas palabras. */
+/** «Dedicar»: elegís a quién (una, varias o todas las personas) y escribís unas palabras. */
 @Composable
 fun DedicateDialog(song: Song, onDismiss: () -> Unit, notify: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<List<AppUser>?>(null) }
-    var to by remember { mutableStateOf<AppUser?>(null) }
+    val chosen = remember { mutableStateListOf<String>() }
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         people = withContext(Dispatchers.IO) { runCatching { Cloud.users() }.getOrDefault(emptyList()) }
             .filter { it.id != Cloud.userId && it.active }
     }
+    fun toggle(id: String) { if (id in chosen) chosen.remove(id) else chosen.add(id) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         icon = { Icon(Icons.Default.CardGiftcard, contentDescription = null) },
         title = { Text("Dedicar «${song.title}»", maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
-                Text("¿A quién?", style = MaterialTheme.typography.titleSmall)
+                val p = people
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("¿A quién?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    if (!p.isNullOrEmpty()) {
+                        val all = p.all { it.id in chosen }
+                        TextButton(onClick = { if (all) chosen.clear() else { chosen.clear(); chosen.addAll(p.map { it.id }) } }) {
+                            Text(if (all) "Ninguno" else "A todos")
+                        }
+                    }
+                }
                 Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                    when (val p = people) {
-                        null -> Text("Cargando…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else -> if (p.isEmpty()) Text("No hay a quién dedicarle todavía.") else p.forEach { u ->
-                            Row(Modifier.fillMaxWidth().clickable { to = u }, verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = to?.id == u.id, onClick = { to = u })
+                    when {
+                        p == null -> Text("Cargando…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        p.isEmpty() -> Text("No hay a quién dedicarle todavía.")
+                        else -> p.forEach { u ->
+                            Row(Modifier.fillMaxWidth().tvFocus().clickable { toggle(u.id) }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = u.id in chosen, onCheckedChange = { toggle(u.id) })
                                 Text(u.name)
                             }
                         }
@@ -271,21 +283,40 @@ fun DedicateDialog(song: Song, onDismiss: () -> Unit, notify: (String) -> Unit) 
             }
         },
         confirmButton = {
-            Button(enabled = to != null && !busy, onClick = {
-                val target = to ?: return@Button
+            Button(enabled = chosen.isNotEmpty() && !busy, onClick = {
+                val targets = people.orEmpty().filter { it.id in chosen }
+                if (targets.isEmpty()) return@Button
                 busy = true
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { runCatching { Dedications.send(target, song, text) } }.isSuccess
+                    // Una dedicatoria para cada persona (así cada una la ve en su teléfono).
+                    val sent = withContext(Dispatchers.IO) {
+                        targets.filter { t -> runCatching { Dedications.send(t, song, text) }.isSuccess }
+                    }
                     busy = false
-                    if (ok) {
-                        notify("Le dedicaste «${song.title}» a ${target.name} 🎁")
-                        onDismiss()
-                    } else notify("No se pudo enviar. Revisá la conexión.")
+                    when {
+                        sent.isEmpty() -> notify("No se pudo enviar. Revisá la conexión.")
+                        sent.size < targets.size -> {
+                            notify("Se envió a ${sent.joinToString { it.name }}, pero no a todos. Probá de nuevo con los que faltan.")
+                            chosen.removeAll(sent.map { it.id })
+                        }
+                        else -> {
+                            notify("Le dedicaste «${song.title}» a ${names(sent.map { it.name })} 🎁")
+                            onDismiss()
+                        }
+                    }
                 }
-            }) { Text(if (busy) "Enviando…" else "Dedicar") }
+            }) { Text(if (busy) "Enviando…" else if (chosen.size > 1) "Dedicar a ${chosen.size}" else "Dedicar") }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } },
     )
+}
+
+/** «Ana», «Ana y Beto», «Ana, Beto y 3 más». */
+internal fun names(list: List<String>): String = when {
+    list.size == 1 -> list[0]
+    list.size == 2 -> "${list[0]} y ${list[1]}"
+    list.size <= 4 -> list.dropLast(1).joinToString(", ") + " y " + list.last()
+    else -> list.take(2).joinToString(", ") + " y ${list.size - 2} más"
 }
 
 /** «Te dedicaron»: las dedicatorias nuevas, con el botón para escuchar el tema. */

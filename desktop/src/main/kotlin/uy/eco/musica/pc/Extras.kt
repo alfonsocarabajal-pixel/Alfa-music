@@ -17,7 +17,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -167,23 +166,33 @@ private fun ShareDialog(p: Playlist, onDismiss: () -> Unit) {
 private fun DedicateDialog(song: Song, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<List<Nube.Person>?>(null) }
-    var to by remember { mutableStateOf<Nube.Person?>(null) }
+    val chosen = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         people = withContext(Dispatchers.IO) { runCatching { Nube.users() }.getOrDefault(emptyList()) }
             .filter { it.id != Nube.userId && it.active }
     }
+    fun toggle(id: String) { if (id in chosen) chosen.remove(id) else chosen.add(id) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("🎁 Dedicar «${song.title}»", maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
-                Text("¿A quién?", style = MaterialTheme.typography.titleSmall)
+                val p = people
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("¿A quién?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    if (!p.isNullOrEmpty()) {
+                        val all = p.all { it.id in chosen }
+                        TextButton(onClick = { if (all) chosen.clear() else { chosen.clear(); chosen.addAll(p.map { it.id }) } }) {
+                            Text(if (all) "Ninguno" else "A todos")
+                        }
+                    }
+                }
                 Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                    people?.forEach { u ->
-                        Row(Modifier.fillMaxWidth().clickable { to = u }, verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(to?.id == u.id, { to = u }); Text(u.name)
+                    p?.forEach { u ->
+                        Row(Modifier.fillMaxWidth().clickable { toggle(u.id) }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(u.id in chosen, { toggle(u.id) }); Text(u.name)
                         }
                     } ?: Text("Cargando…")
                 }
@@ -192,15 +201,26 @@ private fun DedicateDialog(song: Song, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(enabled = to != null && !busy, onClick = {
-                val t = to ?: return@Button
+            Button(enabled = chosen.isNotEmpty() && !busy, onClick = {
+                val targets = people.orEmpty().filter { it.id in chosen }
+                if (targets.isEmpty()) return@Button
                 busy = true
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { runCatching { Nube.dedicate(t.id, song, text, Acceso.name) }.isSuccess }
-                    Toast.show(if (ok) "Le dedicaste «${song.title}» a ${t.name} 🎁" else "No se pudo enviar. Revisá la conexión.")
-                    onDismiss()
+                    val sent = withContext(Dispatchers.IO) {
+                        targets.filter { t -> runCatching { Nube.dedicate(t.id, song, text, Acceso.name) }.isSuccess }
+                    }
+                    busy = false
+                    val names = sent.map { it.name }.let { l ->
+                        when { l.size <= 1 -> l.joinToString(); l.size <= 4 -> l.dropLast(1).joinToString(", ") + " y " + l.last()
+                            else -> l.take(2).joinToString(", ") + " y ${l.size - 2} más" }
+                    }
+                    when {
+                        sent.isEmpty() -> Toast.show("No se pudo enviar. Revisá la conexión.")
+                        sent.size < targets.size -> { Toast.show("Se envió a $names, pero no a todos. Probá de nuevo con los que faltan."); chosen.removeAll(sent.map { it.id }) }
+                        else -> { Toast.show("Le dedicaste «${song.title}» a $names 🎁"); onDismiss() }
+                    }
                 }
-            }) { Text(if (busy) "Enviando…" else "Dedicar") }
+            }) { Text(if (busy) "Enviando…" else if (chosen.size > 1) "Dedicar a ${chosen.size}" else "Dedicar") }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } },
     )
