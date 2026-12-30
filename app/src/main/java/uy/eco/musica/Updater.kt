@@ -213,9 +213,21 @@ object Updater {
         return r to f
     }
 
+    /**
+     * Los Xiaomi (MIUI/HyperOS: Xiaomi, Redmi, POCO) cortan la instalación por sesión con
+     * «INSTALL_FAILED_ABORTED: Permission denied». Ahí se usa directo el instalador común.
+     * También queda anotado si falló así en cualquier otro teléfono.
+     */
+    fun sessionBlocked(context: Context): Boolean {
+        val brand = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
+        return listOf("xiaomi", "redmi", "poco").any { it in brand } || prefs(context).getBoolean("sin_sesion", false)
+    }
+
+    internal fun markSessionBlocked(context: Context) = prefs(context).edit().putBoolean("sin_sesion", true).apply()
+
     /** ¿Android nos deja actualizar sin preguntar? (Android 12+ y si la app ya se actualizó sola antes). */
     fun canInstallSilently(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canInstall(context)) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canInstall(context) || sessionBlocked(context)) return false
         return runCatching {
             context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == context.packageName
         }.getOrDefault(false)
@@ -227,7 +239,7 @@ object Updater {
      * [auto]: instalación automática en segundo plano: si Android pide confirmación, no molesta.
      */
     fun install(context: Context, file: File, auto: Boolean = false) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !sessionBlocked(context)) {
             val ok = runCatching { sessionInstall(context, file, auto) }
                 .onFailure { ErrorLog.report("Actualizar", "Instalación por sesión · ${ErrorLog.describe(it)}") }
                 .isSuccess
@@ -277,6 +289,8 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Unit
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                // El teléfono no deja instalar por sesión: de ahora en más, directo el instalador común.
+                if ("Permission denied" in msg) Updater.markSessionBlocked(context)
                 ErrorLog.report("Actualizar", "La instalación falló ($status) $msg".trim())
                 if (!auto) {
                     val f = File(intent.getStringExtra("archivo").orEmpty())
