@@ -1,0 +1,29 @@
+name: Leer dedicatorias (cifrado)
+
+on:
+  push:
+    branches: [leer-dedicatorias]
+
+permissions:
+  contents: write
+
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leer y cifrar
+        env:
+          ALFA_KS_PASS: ${{ secrets.ALFA_KS_PASS }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          pip install -q google-auth requests
+          openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS
+          set -a; . "$RUNNER_TEMP/nube.env"; set +a; rm -f "$RUNNER_TEMP/nube.env"
+          echo "::add-mask::$FS_GROUP"; echo "::add-mask::$FS_ADMIN"
+          cd tools && python3 leer_dedicatorias.py && cd ..
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in tools/dedicatorias.json -out /tmp/d.enc -pass env:ALFA_KS_PASS
+          git config user.name github-actions; git config user.email actions@github.com
+          git checkout --orphan datos-dedicatorias; git rm -rfq .
+          cp /tmp/d.enc dedicatorias.json.enc; git add dedicatorias.json.enc
+          git commit -qm "Dedicatorias (cifrado)"; git push -f origin datos-dedicatorias
