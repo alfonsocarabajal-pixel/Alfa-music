@@ -290,7 +290,8 @@ class InstallReceiver : BroadcastReceiver() {
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
                 // El teléfono no deja instalar por sesión: de ahora en más, directo el instalador común.
-                if ("Permission denied" in msg) Updater.markSessionBlocked(context)
+                // (Xiaomi: «Permission denied»; Samsung: «Self update is blocked by unknown source package».)
+                if ("Permission denied" in msg || "blocked" in msg.lowercase()) Updater.markSessionBlocked(context)
                 ErrorLog.report("Actualizar", "La instalación falló ($status) $msg".trim())
                 if (!auto) {
                     val f = File(intent.getStringExtra("archivo").orEmpty())
