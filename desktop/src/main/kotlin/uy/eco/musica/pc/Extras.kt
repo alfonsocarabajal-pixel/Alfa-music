@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -44,6 +45,8 @@ object Dialogs {
     var dedicate by mutableStateOf<Song?>(null)
     var share by mutableStateOf<Playlist?>(null)
     var received by mutableStateOf<List<Nube.Dedication>>(emptyList())
+    /** «Dedicatorias» (desde Preferencias). */
+    var history by mutableStateOf(false)
     /** Para volver a leer las playlists después de cambiarlas. */
     var playlistsVersion by mutableStateOf(0)
 }
@@ -54,6 +57,7 @@ fun PcDialogs() {
     Dialogs.addTo?.let { s -> AddToPlaylistDialog(s) { Dialogs.addTo = null } }
     Dialogs.dedicate?.let { s -> DedicateDialog(s) { Dialogs.dedicate = null } }
     Dialogs.share?.let { p -> ShareDialog(p) { Dialogs.share = null } }
+    if (Dialogs.history) HistoryDialog { Dialogs.history = false }
     if (Dialogs.received.isNotEmpty()) ReceivedDialog(Dialogs.received) {
         Background.markSeen(Dialogs.received)
         Dialogs.received = emptyList()
@@ -288,4 +292,58 @@ object Background {
         icon.displayMessage("${d.fromName} te dedicó un tema 🎁", "«${d.song.title}» — ${d.song.artist}" +
             (if (d.text.isNotBlank()) "\n“${d.text}”" else ""), java.awt.TrayIcon.MessageType.INFO)
     }
+}
+
+/** Las dedicatorias del último mes: recibidas y enviadas. */
+@Composable
+private fun HistoryDialog(onDismiss: () -> Unit) {
+    var tab by remember { mutableStateOf(0) }
+    var data by remember { mutableStateOf<Triple<List<Nube.Dedication>, List<Nube.Dedication>, Map<String, String>>?>(null) }
+    var error by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            runCatching { Triple(Nube.dedicationsForMe(), Nube.dedicationsByMe(), Nube.users().associate { it.id to it.name }) }
+        }.onSuccess { data = it }.onFailure { error = true }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🎁 Dedicatorias") },
+        text = {
+            Column(Modifier.width(520.dp)) {
+                androidx.compose.material3.TabRow(selectedTabIndex = tab) {
+                    listOf("Recibidas", "Enviadas").forEachIndexed { i, t -> androidx.compose.material3.Tab(tab == i, { tab = i }, text = { Text(t) }) }
+                }
+                val d = data
+                when {
+                    error -> Text("No se pudieron cargar. Revisá la conexión.", Modifier.padding(16.dp))
+                    d == null -> Text("Cargando…", Modifier.padding(16.dp))
+                    else -> {
+                        val list = if (tab == 0) d.first else d.second.groupBy { Triple(it.song.id, it.text, it.created / 60_000) }.values
+                            .map { g -> g.first().copy(to = g.joinToString(", ") { d.third[it.to] ?: "alguien" }) }.sortedByDescending { it.created }
+                        if (list.isEmpty()) Text(if (tab == 0) "Todavía no te dedicaron temas (se ven las del último mes)." else "Todavía no dedicaste temas (se ven las del último mes).",
+                            Modifier.padding(16.dp))
+                        else Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                            if (tab == 0 && list.size > 1) Button(onClick = { Player.playList("Temas que te dedicaron", list.map { it.song }.distinctBy { it.id }); onDismiss() },
+                                modifier = Modifier.padding(vertical = 8.dp)) { Icon(Ico.PlayArrow, null); Text(" Escuchar todas") }
+                            list.forEach { x ->
+                                val fecha = java.time.Instant.ofEpochMilli(x.created).atZone(java.time.ZoneId.systemDefault())
+                                Text((if (tab == 0) "De ${x.fromName}" else "Para ${x.to}") + " · %d/%d %d:%02d".format(fecha.dayOfMonth, fecha.monthValue, fecha.hour, fecha.minute),
+                                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Thumb(x.song.thumb, 48.dp)
+                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                        Text(x.song.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(x.song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(onClick = { Player.playNow(x.song); onDismiss() }) { Icon(Ico.PlayArrow, "Escuchar") }
+                                }
+                                if (x.text.isNotBlank()) Text("“${x.text}”", fontStyle = FontStyle.Italic)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
 }

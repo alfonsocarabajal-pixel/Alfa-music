@@ -651,6 +651,8 @@ fun PrefsDialog(onDismiss: () -> Unit) {
         title = { Text("Preferencias") },
         text = {
             Column {
+                if (Nube.enabled) androidx.compose.material3.FilledTonalButton(onClick = { onDismiss(); Dialogs.history = true },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("🎁 Dedicatorias") }
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Skin retro", style = MaterialTheme.typography.bodyLarge)

@@ -186,7 +186,7 @@ object Nube {
 
     // ---- Dedicatorias ----
 
-    data class Dedication(val id: String, val fromName: String, val song: Song, val text: String, val created: Long)
+    data class Dedication(val id: String, val fromName: String, val song: Song, val text: String, val created: Long, val to: String = "")
 
     fun dedicate(to: String, song: Song, text: String, fromName: String) {
         val now = System.currentTimeMillis()
@@ -202,12 +202,17 @@ object Nube {
     }
 
     /** Las que me dedicaron en el último mes, la más nueva primero. */
-    fun dedicationsForMe(): List<Dedication> {
+    fun dedicationsForMe(): List<Dedication> = dedications("para")
+
+    /** Las que dedicué yo en el último mes. */
+    fun dedicationsByMe(): List<Dedication> = dedications("de")
+
+    private fun dedications(field: String): List<Dedication> {
         if (userId.isBlank()) return emptyList()
         val q = JSONObject().put("structuredQuery", JSONObject()
             .put("from", JSONArray().put(JSONObject().put("collectionId", "dedicatorias")))
             .put("where", JSONObject().put("fieldFilter", JSONObject()
-                .put("field", JSONObject().put("fieldPath", "para")).put("op", "EQUAL").put("value", str(userId)))))
+                .put("field", JSONObject().put("fieldPath", field)).put("op", "EQUAL").put("value", str(userId)))))
         val res = JSONArray(http("POST", "$API$groupPath:runQuery", q.toString()))
         val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
         return (0 until res.length()).mapNotNull { i ->
@@ -219,7 +224,7 @@ object Nube {
             if (created < cutoff) return@mapNotNull null
             Dedication(d.optString("name").substringAfterLast('/'), f.str("deNombre").ifBlank { "Alguien" },
                 Song(sid, c.str("t"), c.str("a"), c.long("d"), c.str("th").ifBlank { null }, c.str("art").ifBlank { null }),
-                f.str("texto"), created)
+                f.str("texto"), created, f.str("para"))
         }.sortedByDescending { it.created }
     }
 

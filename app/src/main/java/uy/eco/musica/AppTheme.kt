@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloat
@@ -346,13 +347,21 @@ fun BlurredArt(url: String?, modifier: Modifier = Modifier, dim: Float = 0.55f) 
 /** Preferencias: por ahora, cómo se ve la app. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PreferencesDialog(onDismiss: () -> Unit, onRingtone: (() -> Unit)? = null) {
+fun PreferencesDialog(onDismiss: () -> Unit, onRingtone: (() -> Unit)? = null, onDedications: (() -> Unit)? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Preferencias") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                // Dedicatorias anteriores (recibidas y enviadas).
+                if (onDedications != null) {
+                    androidx.compose.material3.FilledTonalButton(onClick = onDedications, modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.CardGiftcard, null)
+                        Text("  Dedicatorias")
+                    }
+                    if (onRingtone == null) androidx.compose.foundation.layout.Spacer(Modifier.padding(6.dp))
+                }
                 // Tono de llamada (solo en el celular).
                 if (onRingtone != null) {
                     androidx.compose.material3.FilledTonalButton(onClick = onRingtone, modifier = Modifier.fillMaxWidth()) {

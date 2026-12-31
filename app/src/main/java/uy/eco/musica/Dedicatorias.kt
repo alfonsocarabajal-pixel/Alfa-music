@@ -1,5 +1,10 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material3.Checkbox
 import android.app.NotificationChannel
@@ -107,13 +112,18 @@ object Dedications {
     }
 
     /** Las que me dedicaron (el último mes), la más nueva primero. */
-    fun forMe(): List<Dedication> {
+    fun forMe(): List<Dedication> = query("para")
+
+    /** Las que dedicué yo (el último mes), la más nueva primero. */
+    fun byMe(): List<Dedication> = query("de")
+
+    private fun query(field: String): List<Dedication> {
         if (Cloud.userId.isBlank()) return emptyList()
         val q = JSONObject().put(
             "structuredQuery", JSONObject()
                 .put("from", JSONArray().put(JSONObject().put("collectionId", "dedicatorias")))
                 .put("where", JSONObject().put("fieldFilter", JSONObject()
-                    .put("field", JSONObject().put("fieldPath", "para"))
+                    .put("field", JSONObject().put("fieldPath", field))
                     .put("op", "EQUAL")
                     .put("value", Cloud.str(Cloud.userId))))
         )
@@ -349,4 +359,95 @@ fun ReceivedDialog(list: List<Dedication>, ui: PlayerUi, onDismiss: () -> Unit) 
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
     )
+}
+
+/** Ruedita → «Dedicatorias»: las que te dedicaron y las que mandaste (el último mes). */
+@Composable
+fun DedicationsScreen(ui: PlayerUi, onClose: () -> Unit) {
+    var tab by remember { mutableStateOf(0) }
+    var received by remember { mutableStateOf<List<Dedication>?>(null) }
+    var sent by remember { mutableStateOf<List<Dedication>?>(null) }
+    var people by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var error by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val r = withContext(Dispatchers.IO) {
+            runCatching { Triple(Dedications.forMe(), Dedications.byMe(), Cloud.users().associate { it.id to it.name }) }
+        }
+        r.onSuccess { (a, b, n) -> received = a; sent = b; people = n }.onFailure { error = true }
+    }
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton(onClick = onClose, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                    Text("Dedicatorias", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                androidx.compose.material3.TabRow(selectedTabIndex = tab) {
+                    listOf("Recibidas", "Enviadas").forEachIndexed { i, t ->
+                        androidx.compose.material3.Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }, modifier = Modifier.tvFocus())
+                    }
+                }
+                val list = if (tab == 0) received else sent?.let { groupSent(it) }
+                when {
+                    error -> Text("No se pudieron cargar. Revisá la conexión.", Modifier.padding(24.dp))
+                    list == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                    }
+                    list.isEmpty() -> EmptyState(Icons.Default.CardGiftcard,
+                        if (tab == 0) "Todavía no te dedicaron temas (se ven las del último mes)." else "Todavía no dedicaste temas (se ven las del último mes).")
+                    else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+                        if (tab == 0 && list.size > 1) item {
+                            Button(
+                                onClick = {
+                                    ui.playPlaylist(Playlist("dedicatorias", "Temas que te dedicaron", "", 0, list.map { it.song }.distinctBy { it.id }, official = true))
+                                    onClose()
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(16.dp).tvFocus(RoundedCornerShape(50)),
+                            ) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Escuchar todas") }
+                        }
+                        items(list.size) { i ->
+                            val d = list[i]
+                            val who = if (tab == 0) "De ${d.fromName}" else "Para " + names(d.to.split(",").map { people[it] ?: "alguien" })
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text("$who · ${whenText(d.created)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Thumb(d.song.thumb, 52.dp)
+                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                        Text(d.song.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(d.song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    }
+                                    androidx.compose.material3.FilledTonalIconButton(onClick = { ui.playNow(d.song); onClose() }, modifier = Modifier.tvFocus(CircleShape)) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Escuchar")
+                                    }
+                                }
+                                if (d.text.isNotBlank()) Text("“${d.text}”", fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Las mandadas a varios a la vez (mismo tema y texto, en el mismo minuto) se muestran juntas. */
+private fun groupSent(list: List<Dedication>): List<Dedication> =
+    list.groupBy { Triple(it.song.id, it.text, it.created / 60_000) }.values
+        .map { g -> g.first().copy(to = g.joinToString(",") { it.to }) }
+        .sortedByDescending { it.created }
+
+/** «hoy 9:57», «ayer 15:24», «28/12 10:30». */
+private fun whenText(ms: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val t = java.time.Instant.ofEpochMilli(ms).atZone(zone)
+    val today = java.time.LocalDate.now(zone)
+    val hm = "%d:%02d".format(t.hour, t.minute)
+    return when (t.toLocalDate()) {
+        today -> "hoy $hm"
+        today.minusDays(1) -> "ayer $hm"
+        else -> "%d/%d %s".format(t.dayOfMonth, t.monthValue, hm)
+    }
 }
