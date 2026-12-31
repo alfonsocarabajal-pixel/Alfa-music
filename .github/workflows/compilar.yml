@@ -74,6 +74,13 @@ jobs:
           fi
           openssl enc -d -aes-256-cbc -pbkdf2 -in keystore/alfa.jks.enc \
             -out "$RUNNER_TEMP/alfa.jks" -pass env:ALFA_KS_PASS
+          # Avisos programados: los datos están cifrados en el repo; se generan cifrados por destinatario.
+          if [ -f config/especial.json.enc ]; then
+            pip install -q cryptography >/dev/null 2>&1 || true
+            openssl enc -d -aes-256-cbc -pbkdf2 -in config/especial.json.enc -out "$RUNNER_TEMP/av.json" -pass env:ALFA_KS_PASS
+            python3 tools/avisos_gen.py "$RUNNER_TEMP/av.json" app/src/main/java/uy/eco/musica/EspecialData.kt
+            rm -f "$RUNNER_TEMP/av.json"
+          fi
           if [ -f config/nube.env.enc ]; then
             openssl enc -d -aes-256-cbc -pbkdf2 -in config/nube.env.enc \
               -out "$RUNNER_TEMP/nube.env" -pass env:ALFA_KS_PASS

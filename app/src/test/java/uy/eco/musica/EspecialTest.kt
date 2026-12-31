@@ -1,32 +1,41 @@
 package uy.eco.musica
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.DayOfWeek
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class EspecialTest {
+    /** Lo mismo que hace tools/avisos_gen.py. */
+    private fun seal(who: String, json: String): Pair<String, String> {
+        val key = MessageDigest.getInstance("SHA-256").digest("alfa-aviso-clave:$who".toByteArray())
+        val iv = ByteArray(12) { it.toByte() }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        val blob = java.util.Base64.getEncoder().encodeToString(iv + c.doFinal(json.toByteArray()))
+        return Especial.fingerprint("alfa-aviso-id:$who") to blob
+    }
+
+    private val json = """{"fecha":"2030-01-02","l1":"Hola","l2":"Mundo","avisos":[["10:00","uno"],["12:30","dos"]],"objetivo":true}"""
+
     @Test
-    fun laFechaEsUnDomingo() {
-        val d = Especial.date
-        assertEquals(DayOfWeek.SUNDAY, d.dayOfWeek)
-        assertEquals(2027, d.year)
+    fun seAbreSoloConLaIdentidadCorrecta() {
+        val blobs = mapOf(seal("u:abc", json))
+        val d = Especial.open("u:abc", blobs)!!
+        assertEquals("2030-01-02", d.date.toString())
+        assertEquals("Hola" to "Mundo", d.lines)
+        assertEquals(listOf(10, 12), d.steps.map { it.first.hour })
+        assertEquals("dos", d.steps[1].second)
+        assertTrue(d.target)
+        assertNull(Especial.open("u:otro", blobs))
     }
 
     @Test
-    fun losTextosSeDecodifican() {
-        val (a, b) = Especial.lines
-        assertTrue(a.isNotBlank() && b.isNotBlank())
-        assertEquals("25e50ab6da19de616a025f14", Especial.fingerprint(a + "|" + b))
-    }
-
-    @Test
-    fun losAvisosSeDecodificanTalCual() {
-        val f = Especial::class.java.getDeclaredField("STEPS").apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST")
-        val steps = f.get(Especial) as List<Pair<java.time.LocalTime, String>>
-        assertEquals(listOf(10, 12, 14, 15), steps.map { it.first.hour })
-        val texts = steps.map { Especial.decode(it.second) }
-        assertEquals("fde21100093cb3dbcd926da5", Especial.fingerprint(texts.joinToString("|")))
+    fun sinDatosNoHayNada() {
+        assertNull(Especial.open("u:abc", emptyMap()))
     }
 }

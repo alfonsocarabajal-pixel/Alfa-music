@@ -76,12 +76,12 @@ private class Piece(
 @Composable
 fun EspecialOverlay(onClose: () -> Unit) {
     val context = LocalContext.current
-    val (line1, line2) = remember { Especial.lines }
+    val (line1, line2) = remember { Especial.datos(context)?.lines ?: ("" to "") }
     BackHandler(onBack = onClose)
 
     // Fanfarria (una vez al abrir).
     DisposableEffect(Unit) {
-        val player = runCatching { MediaPlayer.create(context, R.raw.especial_sonido) }.getOrNull()
+        val player = runCatching { MediaPlayer.create(context, R.raw.aviso_sonido) }.getOrNull()
         player?.setOnCompletionListener { it.release() }
         runCatching { player?.start() }
         onDispose { runCatching { player?.release() } }

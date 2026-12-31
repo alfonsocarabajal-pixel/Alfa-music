@@ -257,7 +257,7 @@ fun InvitesScreen(access: Access, notify: (String) -> Unit) {
                 val ctx = LocalContext.current
                 AlertDialog(
                     onDismissRequest = { specialMenu = false },
-                    title = { Text("Fecha especial (${Especial.date.dayOfMonth}/${Especial.date.monthValue}/${Especial.date.year})") },
+                    title = { Text(Especial.datos(ctx)?.date?.let { "Aviso programado (${it.dayOfMonth}/${it.monthValue}/${it.year})" } ?: "Aviso programado (sin datos)") },
                     text = { Text("Solo vos ves esto. «Probar avisos» manda los 4 avisos, uno por minuto, aunque cierres la app. Si tocás uno, los siguientes no salen.") },
                     confirmButton = {
                         TextButton(onClick = { specialMenu = false; Especial.showNow.value = true }) { Text("Ver cartel") }

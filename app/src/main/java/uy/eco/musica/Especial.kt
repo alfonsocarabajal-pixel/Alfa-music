@@ -18,36 +18,22 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /**
- * Fechas especiales: un saludo que aparece un día puntual, solo en el teléfono de una persona.
- * Los datos van codificados para que no se lean en el código. Detalles: preguntarle al administrador.
+ * Avisos programados: un cartel y unos avisos para un día puntual, en el teléfono de una persona.
+ * Los datos no están en el código: la compilación los genera cifrados (EspecialData.kt) y solo se
+ * pueden leer con la identidad de quien los recibe en la app.
  */
 object Especial {
 
-    private val KEY = "alfa-music-2026".toByteArray()
-    private const val DATE = "U1xUVgBdQF5ZWg=="
-    private const val LINE1 = "o80gJGEkL1MtoKBz"
-    private const val LINE2 = "JykiJAw="
-    /** Huellas de la invitación (sha256 de "alfa:" + código) y del nombre, para no guardar ninguno legible. */
-    private val CODES = setOf("2e4c54fbd3b1bc5a9a6c53ef")
-    private val NAMES = setOf("f7c6791671d50e7c1cda4334")
-    /** Los avisos del día: hora y texto (codificado). Si no tocó el anterior, sale el siguiente. */
-    private val STEPS = listOf(
-        LocalTime.of(10, 0) to "kfPo6A0lGgpJBl4SRVwWBa/LAA0IBgMMAERTXNC2x0wSDk6u1FMIAO6T",
-        LocalTime.of(12, 0) to "JykiJANDW11JN2Jx87MWIC+l4A==",
-        LocalTime.of(14, 0) to "NSlGJWQnMFM4NmgSZH1nNCk1QWwutvJJLmR3YnZ3",
-        LocalTime.of(15, 0) to "JykqKHdNMbDkIg17d2d3LUJITwNNARwKoIwSUVH1wA==",
-    )
+    data class Datos(val date: LocalDate, val lines: Pair<String, String>, val steps: List<Pair<LocalTime, String>>, val target: Boolean)
+
+    @Volatile private var cache: Pair<String, Datos?>? = null
 
     /** Pedido para mostrar el cartel ahora (al tocar la notificación, o la vista previa del administrador). */
     val showNow = mutableStateOf(false)
 
-    internal fun decode(s: String): String {
-        val b = java.util.Base64.getDecoder().decode(s)
-        return String(ByteArray(b.size) { (b[it].toInt() xor KEY[it % KEY.size].toInt()).toByte() }, Charsets.UTF_8)
-    }
-
-    val date: LocalDate get() = LocalDate.parse(decode(DATE))
-    val lines: Pair<String, String> get() = decode(LINE1) to decode(LINE2)
+    /** Lo último leído (para el cartel). */
+    @Volatile var current: Datos? = null
+        private set
 
     internal fun fingerprint(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
@@ -56,17 +42,46 @@ object Especial {
     private fun plain(name: String) = Normalizer.normalize(name.trim().lowercase(), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}"), "")
 
-    /** ¿Este teléfono es el de la persona del saludo? */
-    fun isTarget(context: Context): Boolean = runCatching {
-        val access = Access(context.applicationContext)
-        fingerprint("alfa:" + access.code) in CODES ||
-            (access.code.isNotBlank() && fingerprint("alfa:nombre:" + plain(access.displayName)) in NAMES)
-    }.getOrDefault(false)
+    /** Abre los datos con una identidad («u:usuario» o «n:nombre»); null si no son para ella. */
+    internal fun open(who: String, blobs: Map<String, String> = EspecialData.BLOBS): Datos? = runCatching {
+        val blob = blobs[fingerprint("alfa-aviso-id:$who")] ?: return null
+        val raw = java.util.Base64.getDecoder().decode(blob)
+        val key = MessageDigest.getInstance("SHA-256").digest("alfa-aviso-clave:$who".toByteArray())
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, raw, 0, 12))
+        val o = org.json.JSONObject(String(c.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8))
+        val av = o.getJSONArray("avisos")
+        Datos(
+            date = LocalDate.parse(o.getString("fecha")),
+            lines = o.getString("l1") to o.getString("l2"),
+            steps = (0 until av.length()).map { i -> av.getJSONArray(i).let { LocalTime.parse(it.getString(0)) to it.getString(1) } },
+            target = o.optBoolean("objetivo"),
+        )
+    }.getOrNull()
 
-    fun isToday(): Boolean = LocalDate.now() == date
+    /** Los datos para este teléfono (o null). */
+    fun datos(context: Context): Datos? = runCatching {
+        if (EspecialData.BLOBS.isEmpty()) return null
+        val access = Access(context.applicationContext)
+        val ids = listOfNotNull(
+            access.userId.takeIf { it.isNotBlank() }?.let { "u:$it" },
+            access.displayName.takeIf { access.code.isNotBlank() && it.isNotBlank() }?.let { "n:" + plain(it) },
+        )
+        val key = ids.joinToString("|")
+        cache?.takeIf { it.first == key }?.let { return it.second }
+        val d = ids.firstNotNullOfOrNull { open(it) }
+        cache = key to d
+        current = d
+        d
+    }.getOrNull()
+
+    /** ¿Este teléfono es el de la persona del aviso? */
+    fun isTarget(context: Context): Boolean = datos(context)?.target == true
+
+    private fun isToday(d: Datos) = LocalDate.now() == d.date
 
     /** ¿Hay que mostrar el cartel al abrir la app? */
-    fun shouldShowOnOpen(context: Context): Boolean = isToday() && isTarget(context)
+    fun shouldShowOnOpen(context: Context): Boolean = datos(context)?.let { it.target && isToday(it) } == true
 
     // ---- Avisos con la app cerrada ----
 
@@ -81,7 +96,7 @@ object Especial {
         prefs(context.applicationContext).edit().putLong("visto", System.currentTimeMillis()).apply()
     }
 
-    private fun seenOnDate(ctx: Context): Boolean {
+    private fun seenOnDate(ctx: Context, date: LocalDate): Boolean {
         val seen = prefs(ctx).getLong("visto", 0)
         if (seen == 0L) return false
         return java.time.Instant.ofEpochMilli(seen).atZone(ZoneId.systemDefault()).toLocalDate() == date
@@ -90,11 +105,13 @@ object Especial {
     /** Deja programados los avisos del día (al abrir la app, al reiniciar el teléfono y al actualizar). */
     fun schedule(context: Context) {
         val ctx = context.applicationContext
-        if (!isTarget(ctx) || seenOnDate(ctx)) return
+        val d = datos(ctx)?.takeIf { it.target } ?: return
+        val date = d.date
+        if (seenOnDate(ctx, date)) return
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val times = STEPS.map { date.atTime(it.first).atZone(zone).toInstant().toEpochMilli() }
+        val times = d.steps.map { date.atTime(it.first).atZone(zone).toInstant().toEpochMilli() }
         if (now >= date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()) return
         val sent = prefs(ctx).getInt("enviados", 0) // cuántos avisos ya salieron
         times.forEachIndexed { i, at ->
@@ -115,8 +132,9 @@ object Especial {
     fun testNotification(context: Context) {
         val ctx = context.applicationContext
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val d = datos(ctx) ?: return
         prefs(ctx).edit().putLong("prueba_inicio", System.currentTimeMillis()).apply()
-        STEPS.indices.forEach { i ->
+        d.steps.indices.forEach { i ->
             runCatching {
                 am.setWindow(
                     AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + (i + 1) * 60_000L, 30_000L,
@@ -134,16 +152,17 @@ object Especial {
 
     internal fun notify(ctx: Context, step: Int, test: Boolean) {
         val p = prefs(ctx)
+        val d = datos(ctx) ?: return
         if (test) {
             if (p.getLong("visto", 0) > p.getLong("prueba_inicio", 0)) return // ya lo tocó durante la prueba
         } else {
-            if (!isToday() || !isTarget(ctx) || seenOnDate(ctx)) return
+            if (!d.target || !isToday(d) || seenOnDate(ctx, d.date)) return
             if (p.getInt("enviados", 0) > step) return
             p.edit().putInt("enviados", step + 1).apply()
         }
-        val text = decode(STEPS.getOrNull(step)?.second ?: return)
+        val text = d.steps.getOrNull(step)?.second ?: return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        val sound = Uri.parse("android.resource://${ctx.packageName}/${R.raw.especial_sonido}")
+        val sound = Uri.parse("android.resource://${ctx.packageName}/${R.raw.aviso_sonido}")
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Avisos", NotificationManager.IMPORTANCE_HIGH).apply {
