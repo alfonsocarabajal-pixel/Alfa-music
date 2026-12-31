@@ -105,6 +105,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3") // radios argentinas en HLS
+    implementation("androidx.media3:media3-transformer:$media3") // tonos de llamada (recortar y guardar)
     implementation("androidx.work:work-runtime-ktx:2.10.1") // revisa dedicatorias nuevas en segundo plano
     // «Transmitir» a un Chromecast (reproductor estándar de Google, sin registrar nada)
     implementation("com.google.android.gms:play-services-cast-framework:22.1.0")

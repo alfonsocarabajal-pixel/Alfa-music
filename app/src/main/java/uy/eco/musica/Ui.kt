@@ -142,6 +142,7 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
         else { tab = 1; openPlaylist = id }
     }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    var tonos by remember { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
     var tvScreen by remember { mutableStateOf(false) }
@@ -468,7 +469,11 @@ fun EcoScreen(ui: PlayerUi, access: Access) {
     if (effects) EffectsScreen(ui, onExit = { effects = false; Landscapes.touch() })
     } // AppBackground
 
-    if (showPrefs) PreferencesDialog(onDismiss = { showPrefs = false })
+    if (showPrefs) PreferencesDialog(
+        onDismiss = { showPrefs = false },
+        onRingtone = if (Presences.isTv(context)) null else ({ showPrefs = false; tonos = true }),
+    )
+    if (tonos) TonosScreen(ui, notify, onClose = { tonos = false })
     if (identify) IdentifyDialog(ui, onAdd = onAdd, onDismiss = { identify = false })
     dedicate?.let { s -> DedicateDialog(s, onDismiss = { dedicate = null }, notify = notify) }
     if (received.isNotEmpty()) ReceivedDialog(received, ui, onDismiss = {

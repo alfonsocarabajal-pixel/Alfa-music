@@ -1,5 +1,6 @@
 package uy.eco.musica
 
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.drawBehind
@@ -345,13 +346,21 @@ fun BlurredArt(url: String?, modifier: Modifier = Modifier, dim: Float = 0.55f) 
 /** Preferencias: por ahora, cómo se ve la app. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PreferencesDialog(onDismiss: () -> Unit) {
+fun PreferencesDialog(onDismiss: () -> Unit, onRingtone: (() -> Unit)? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Preferencias") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                // Tono de llamada (solo en el celular).
+                if (onRingtone != null) {
+                    androidx.compose.material3.FilledTonalButton(onClick = onRingtone, modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.NotificationsActive, null)
+                        Text("  Usar un tema como tono de llamada")
+                    }
+                    androidx.compose.foundation.layout.Spacer(Modifier.padding(6.dp))
+                }
                 Text("Cómo se ve la app", style = MaterialTheme.typography.titleSmall)
                 ThemeMode.entries.forEach { m ->
                     Row(
