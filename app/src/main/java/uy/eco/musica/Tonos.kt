@@ -128,6 +128,7 @@ object Tonos {
                 DefaultAssetLoaderFactory(
                     ctx, DefaultDecoderFactory.Builder(ctx).build(), Clock.DEFAULT,
                     DefaultMediaSourceFactory(ctx).setDataSourceFactory(YtDataSource.Factory(http)),
+                    androidx.media3.datasource.DataSourceBitmapLoader(ctx),
                 )
             )
             .addListener(object : Transformer.Listener {
